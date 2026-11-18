@@ -29,6 +29,7 @@ describe('batch errors', () => {
   it('reads the failing index and keeps only the message', () => {
     const e = new ApiError({ status: 409, message: 'Assignment [2]: The worker has no shift in zone' })
     expect(e.batchIndex).toBe(2)
+    expect(e.batchItem).toBe('Assignment')
     expect(e.message).toBe('The worker has no shift in zone')
     expect(e.kind).toBe('api')
   })
@@ -36,6 +37,7 @@ describe('batch errors', () => {
   it('leaves messages without an index alone', () => {
     const e = new ApiError({ status: 409, message: 'Worker is already assigned to this event' })
     expect(e.batchIndex).toBeNull()
+    expect(e.batchItem).toBeNull()
     expect(e.message).toBe('Worker is already assigned to this event')
   })
 

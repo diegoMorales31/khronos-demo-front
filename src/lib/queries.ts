@@ -124,11 +124,12 @@ export function useStaff(venueId: number | undefined) {
  * The API lists shifts per owner, so they are narrowed to the zones of the current venue.
  * Only the range on screen is fetched; the previous range stays visible while the next one loads.
  */
-export function useShifts(ownerId: number, zoneIds: number[] | undefined, range: DateRange) {
+export function useShifts(ownerId: number, zoneIds: number[] | undefined, range: DateRange, enabled = true) {
   const query = useQuery({
     queryKey: keys.ownerShifts(ownerId, range),
     queryFn: () => api.shifts.byOwner(ownerId, range),
     placeholderData: keepPreviousData,
+    enabled,
   })
   const zoneKey = zoneIds?.join(',')
   const data = useMemo(() => {

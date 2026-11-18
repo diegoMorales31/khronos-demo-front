@@ -6,7 +6,7 @@ import type { KEvent, Shift, Zone } from '../api/types'
 import { LocaleProvider } from '../lib/i18n'
 import type { StaffMember } from '../lib/queries'
 import { addDays, deviceTimeZone, today } from '../lib/time'
-import { EventDrawer } from './EventDialogs'
+import { EventDrawer, EventFormDialog } from './EventDialogs'
 import { ResetPasswordDialog } from './ResetPasswordDialog'
 import { ShiftBatchDialog } from './ShiftDialogs'
 import { ToastProvider } from './ui'
@@ -71,6 +71,106 @@ describe('ShiftBatchDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Añadir turno' }))
     await waitFor(() => expect(posted).toHaveLength(1))
     expect(posted[0]).toEqual([{ workerId: 1, zoneId: 7, date: tomorrow, startTime: '18:00', endTime: '23:00' }])
+  })
+})
+
+describe('ShiftBatchDialog with events', () => {
+  const day = addDays(today(), 1)
+  const kevent = (id: number, title: string, time: string): KEvent => ({
+    id,
+    title,
+    dateTime: `${day}T${time}:00`,
+    zoneId: 7,
+    zoneName: 'Sala',
+    peopleNumber: 40,
+    establishmentId: 1,
+    description: null,
+  })
+  // The shift below runs 18:00–23:00: it covers the dinner and the drinks, not the brunch
+  const events = [kevent(9, 'Cena', '19:00'), kevent(10, 'Copas', '22:00'), kevent(11, 'Brunch', '11:00')]
+
+  function stubApi(existing: { workerId: number; eventId: number }[] = []) {
+    const posts: { url: string; body: unknown }[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        const json = (body: unknown, status = 200) =>
+          new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+        if (init?.method === 'POST') {
+          const body = JSON.parse(String(init.body))
+          posts.push({ url, body })
+          return url.endsWith('/with-events') ? json({ shifts: body.shifts, assignments: body.assignments }, 201) : json(body, 201)
+        }
+        if (url.includes('/events/establishment/')) return json(events)
+        if (url.includes('/worker-events/establishment/'))
+          return json(existing.map((a, i) => ({ id: 50 + i, ...a })))
+        return json([])
+      }),
+    )
+    return posts
+  }
+
+  function renderDialog(eventIds?: number[]) {
+    wrap(
+      <ShiftBatchDialog
+        staff={[lucia, marco]}
+        zones={zones}
+        anchorDate={day}
+        draft={{ workerIds: [1, 2], zoneId: 7, dates: [day], startTime: '18:00', endTime: '23:00', eventIds }}
+        timeZone={timeZone}
+        onClose={() => {}}
+      />,
+    )
+  }
+
+  it('offers only the events the shift covers', async () => {
+    stubApi()
+    renderDialog()
+    await waitFor(() => expect(screen.getByRole('button', { name: /Cena/ })).toBeTruthy())
+    expect(screen.getByRole('button', { name: /Copas/ })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Brunch/ })).toBeNull()
+  })
+
+  it('sends the shifts and the picked events in one request', async () => {
+    const posts = stubApi()
+    renderDialog()
+    await waitFor(() => expect(screen.getByRole('button', { name: /Cena/ })).toBeTruthy())
+    fireEvent.click(screen.getByRole('button', { name: /Cena/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Añadir 2 turnos' }))
+
+    await waitFor(() => expect(posts).toHaveLength(1))
+    expect(posts[0].url).toMatch(/\/worker-shifts\/with-events$/)
+    expect(posts[0].body).toEqual({
+      shifts: [
+        { workerId: 1, zoneId: 7, date: day, startTime: '18:00', endTime: '23:00' },
+        { workerId: 2, zoneId: 7, date: day, startTime: '18:00', endTime: '23:00' },
+      ],
+      assignments: [
+        { workerId: 1, eventId: 9 },
+        { workerId: 2, eventId: 9 },
+      ],
+    })
+  })
+
+  it('leaves out who is already on the event, and comes from the event panel with it picked', async () => {
+    const posts = stubApi([{ workerId: 2, eventId: 10 }])
+    renderDialog([10])
+    await waitFor(() => expect(screen.getByRole('button', { name: /Copas/ }).getAttribute('aria-pressed')).toBe('true'))
+    fireEvent.click(screen.getByRole('button', { name: 'Añadir 2 turnos' }))
+
+    await waitFor(() => expect(posts).toHaveLength(1))
+    expect((posts[0].body as { assignments: unknown }).assignments).toEqual([{ workerId: 1, eventId: 10 }])
+  })
+
+  it('sends plain shifts when no event is picked', async () => {
+    const posts = stubApi()
+    renderDialog()
+    await waitFor(() => expect(screen.getByRole('button', { name: /Cena/ })).toBeTruthy())
+    fireEvent.click(screen.getByRole('button', { name: 'Añadir 2 turnos' }))
+
+    await waitFor(() => expect(posts).toHaveLength(1))
+    expect(posts[0].url).toMatch(/\/worker-shifts$/)
   })
 })
 
@@ -196,6 +296,109 @@ describe('EventDrawer', () => {
     expect(screen.getByRole('button', { name: 'Asignar' })).toBeTruthy()
     expect(screen.getByText('Tomás Vidal')).toBeTruthy()
     expect(screen.getByText(/Turno 20:00–02:00/)).toBeTruthy()
+  })
+})
+
+describe('EventFormDialog', () => {
+  const day = addDays(today(), 1)
+  const shift = (id: number, workerId: number, startTime: string, endTime: string): Shift => ({
+    id,
+    workerId,
+    zoneId: 7,
+    date: day,
+    startTime,
+    endTime,
+    endsNextDay: false,
+    durationMinutes: 0,
+  })
+  // Lucía is on for the whole evening, Marco only from 21:00, Tomás not at all
+  const shifts = [shift(1, 1, '18:00:00', '23:00:00'), shift(2, 2, '21:00:00', '23:59:00')]
+
+  function stubApi(assignStatus = 201) {
+    const assignments: unknown[] = []
+    const eventPosts: unknown[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        const json = (body: unknown, status = 200) =>
+          new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+        if (url.includes('/worker-shifts/owner/')) return json(shifts)
+        if (url.endsWith('/events') && init?.method === 'POST') {
+          const sent = JSON.parse(String(init.body)) as object[]
+          eventPosts.push(sent)
+          return json(sent.map((e, i) => ({ ...e, id: 101 + i, zoneName: 'Sala', establishmentId: 1 })), 201)
+        }
+        if (url.endsWith('/worker-events') && init?.method === 'POST') {
+          assignments.push(JSON.parse(String(init.body)))
+          return assignStatus === 201 ? json([], 201) : json({ status: assignStatus, message: 'No' }, assignStatus)
+        }
+        return json([])
+      }),
+    )
+    return { assignments, eventPosts }
+  }
+
+  async function fillTwoEvents() {
+    wrap(
+      <EventFormDialog
+        zones={zones}
+        defaultDate={day}
+        timeZone={timeZone}
+        ownerId={5}
+        staff={[lucia, marco, tomas]}
+        onClose={() => {}}
+      />,
+    )
+    fireEvent.change(screen.getByLabelText('Título'), { target: { value: 'Cena' } })
+    fireEvent.change(screen.getByLabelText('Comensales'), { target: { value: '50' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Otro evento' }))
+    fireEvent.change(screen.getAllByLabelText('Título')[1], { target: { value: 'Copas' } })
+    fireEvent.change(screen.getAllByLabelText('Hora')[1], { target: { value: '22:00' } })
+    fireEvent.change(screen.getAllByLabelText('Comensales')[1], { target: { value: '30' } })
+    await waitFor(() => expect(screen.getByRole('button', { name: /Lucía Romero/ }).textContent).toContain('Los 2'))
+  }
+
+  it('puts each person picked on the events their shift covers, in one request', async () => {
+    const { assignments } = stubApi()
+    await fillTwoEvents()
+
+    expect(screen.getByRole('button', { name: /Marco Bianchi/ }).textContent).toContain('1 de 2')
+    expect((screen.getByRole('button', { name: /Tomás Vidal/ }) as HTMLButtonElement).disabled).toBe(true)
+
+    fireEvent.click(screen.getByRole('button', { name: /Lucía Romero/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Marco Bianchi/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Añadir 2 eventos' }))
+
+    await waitFor(() => expect(assignments).toHaveLength(1))
+    expect(assignments[0]).toEqual([
+      { workerId: 1, eventId: 101 },
+      { workerId: 1, eventId: 102 },
+      { workerId: 2, eventId: 102 },
+    ])
+  })
+
+  it('sends no assignments when nobody is picked', async () => {
+    const { assignments, eventPosts } = stubApi()
+    await fillTwoEvents()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Añadir 2 eventos' }))
+
+    await waitFor(() => expect(eventPosts).toHaveLength(1))
+    expect(assignments).toHaveLength(0)
+  })
+
+  it('says the events were saved when assigning them fails, and never saves them again', async () => {
+    const { eventPosts } = stubApi(409)
+    await fillTwoEvents()
+
+    fireEvent.click(screen.getByRole('button', { name: /Lucía Romero/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Añadir 2 eventos' }))
+
+    await waitFor(() => expect(screen.getByText(/Los 2 eventos se han guardado/)).toBeTruthy())
+    expect(screen.queryByRole('button', { name: 'Añadir 2 eventos' })).toBeNull()
+    expect(screen.getByText('Cerrar', { selector: '.dialog-foot button' })).toBeTruthy()
+    expect(eventPosts).toHaveLength(1)
   })
 })
 

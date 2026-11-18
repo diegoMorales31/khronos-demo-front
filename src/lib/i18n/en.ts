@@ -187,6 +187,12 @@ export const en: Messages = {
     sameTime: 'Starts and ends at the same time',
     tooLong: 'A shift can last 16 hours at most',
     preview: 'Preview',
+    events: 'Also put them on events',
+    eventsHint: 'Only the ones the shift covers. Each person gets a single email with their shifts and events.',
+    noEvents: 'No events in that zone during the shift',
+    loadingEvents: 'Looking for events…',
+    addedWithEvents: (shifts: number, assignments: number) =>
+      `${count(shifts, 'shift')} added and ${count(assignments, 'event assignment')}`,
   },
   shiftEdit: {
     title: 'Edit shift',
@@ -258,6 +264,16 @@ export const en: Messages = {
     notesHint: 'Optional, up to 500 characters',
     notesPlaceholder: 'Set menu, 2 vegetarian tables',
     removeRow: 'Remove row',
+    assignTo: 'Assign to',
+    assignHint: 'Optional. Each person is put on the events their shift covers and gets a single email with all of them.',
+    checkingShifts: 'Checking shifts…',
+    nobodyActive: 'Nobody active at this venue',
+    /** On a person's chip: how many of the form's events their shifts cover */
+    covers: (n: number, total: number) => (n === total ? (total === 1 ? 'On shift' : `All ${total}`) : `${n} of ${total}`),
+    noShift: 'No shift at that time',
+    addedAndAssigned: (events: number, people: number) => `${count(events, 'event')} added and ${count(people, 'person', 'people')} assigned`,
+    savedNotAssigned: (n: number) =>
+      `${n === 1 ? 'The event was saved' : `The ${n} events were saved`}, but the staff could not be assigned. Assign them from each event.`,
   },
   eventsPage: {
     title: 'Events',

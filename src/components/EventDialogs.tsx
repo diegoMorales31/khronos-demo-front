@@ -5,8 +5,8 @@ import { ApiError } from '../api/client'
 import { api } from '../api/endpoints'
 import type { Assignment, EventInput, KEvent, Shift, Zone } from '../api/types'
 import { useFmt, useT } from '../lib/i18n'
-import { useInvalidate, type StaffMember } from '../lib/queries'
-import { eventDate, eventTime, fromMinutes, minutes, shiftCovers, toDateTime, zonedToday } from '../lib/time'
+import { useInvalidate, useShifts, type StaffMember } from '../lib/queries'
+import { addDays, eventDate, eventTime, fromMinutes, minutes, shiftCovers, toDateTime, zonedToday } from '../lib/time'
 import { Avatar, Button, ConfirmDialog, Dialog, Drawer, ErrorNote, Field, ShiftTimes, errorMessage, useToast } from './ui'
 import type { ShiftDraft } from './ShiftDialogs'
 
@@ -232,6 +232,7 @@ export function EventDrawer({
                       dates: [eventDate(event.dateTime)],
                       startTime: time,
                       endTime: suggestedEnd,
+                      eventIds: [event.id],
                     })
                   }
                 >
@@ -269,12 +270,28 @@ function emptyRow(date: string, zoneId: number | ''): EventRow {
   return { title: '', date, time: '19:00', zoneId, peopleNumber: '', description: '' }
 }
 
-/** Creates several events in one request, or edits one when an event is passed in */
+/** The events were saved but assigning the staff to them failed; they are not saved again */
+class AssignAfterSaveError extends Error {
+  constructor(
+    readonly saved: number,
+    readonly reason: unknown,
+  ) {
+    super('Events saved, assignments failed')
+  }
+}
+
+/**
+ * Creates several events in one request, or edits one when an event is passed in. New events can
+ * be given staff right away: each person picked is put on the events their shifts cover, all in one
+ * request after the events are saved, so they get a single email listing every one.
+ */
 export function EventFormDialog({
   zones,
   event,
   defaultDate,
   timeZone,
+  ownerId,
+  staff = [],
   onClose,
 }: {
   zones: Zone[]
@@ -282,6 +299,9 @@ export function EventFormDialog({
   defaultDate: string
   /** The venue's: a new event starts on its today at the earliest */
   timeZone: string
+  /** Whose shifts say who can work the new events */
+  ownerId: number
+  staff?: StaffMember[]
   onClose: () => void
 }) {
   const t = useT()
@@ -302,6 +322,25 @@ export function EventFormDialog({
       : [emptyRow(defaultDate < zonedToday(timeZone) ? zonedToday(timeZone) : defaultDate, zones[0]?.id ?? '')],
   )
 
+  const [workerIds, setWorkerIds] = useState<number[]>([])
+  const active = staff.filter((s) => s.isActive)
+
+  // A night shift of the day before can cover an event in the small hours, hence the extra day
+  const dates = rows.map((r) => r.date).filter(Boolean).sort()
+  const shiftRange = { from: addDays(dates[0] ?? defaultDate, -1), to: dates[dates.length - 1] ?? defaultDate }
+  const shifts = useShifts(ownerId, zones.map((z) => z.id), shiftRange, !event && active.length > 0)
+
+  // Which rows a person's shifts cover, by row index; the API refuses an assignment without one
+  const coveredRows = (workerId: number) =>
+    rows.flatMap((r, i) =>
+      r.date && r.time && r.zoneId &&
+      shifts.data?.some(
+        (s) => s.workerId === workerId && shiftCovers(s, { zoneId: Number(r.zoneId), dateTime: toDateTime(r.date, r.time) }),
+      )
+        ? [i]
+        : [],
+    )
+
   const toInput = (r: EventRow): EventInput => ({
     title: r.title.trim(),
     dateTime: toDateTime(r.date, r.time),
@@ -312,15 +351,35 @@ export function EventFormDialog({
 
   const mutation = useMutation({
     mutationFn: async () => {
-      if (event) return [await api.events.update(event.id, toInput(rows[0]))]
-      return api.events.create(rows.map(toInput))
+      if (event) return { saved: [await api.events.update(event.id, toInput(rows[0]))], people: 0 }
+      const saved = await api.events.create(rows.map(toInput))
+      // The API returns the events in the order they were sent, so row i is saved[i]
+      const pairs = workerIds.flatMap((workerId) => coveredRows(workerId).map((i) => ({ workerId, eventId: saved[i].id })))
+      if (pairs.length === 0) return { saved, people: 0 }
+      try {
+        await api.assignments.create(pairs)
+      } catch (e) {
+        throw new AssignAfterSaveError(saved.length, e)
+      }
+      return { saved, people: new Set(pairs.map((p) => p.workerId)).size }
     },
-    onSuccess: async (saved) => {
+    onSuccess: async ({ saved, people }) => {
       await invalidate.schedule()
-      toast(event ? t.eventForm.updated : t.eventForm.added(saved.length))
+      toast(
+        event
+          ? t.eventForm.updated
+          : people
+            ? t.eventForm.addedAndAssigned(saved.length, people)
+            : t.eventForm.added(saved.length),
+      )
       onClose()
     },
+    // The events exist now: show them on the page, and don't offer to save them a second time
+    onError: async (e) => {
+      if (e instanceof AssignAfterSaveError) await invalidate.schedule()
+    },
   })
+  const savedOnly = mutation.error instanceof AssignAfterSaveError ? mutation.error : null
 
   const err = mutation.error instanceof ApiError ? mutation.error : null
   const failedIndex = err?.batchIndex ?? null
@@ -330,7 +389,10 @@ export function EventFormDialog({
   const set = (i: number, patch: Partial<EventRow>) =>
     setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)))
 
-  const valid = rows.every((r) => r.title.trim() && r.date && r.time && r.zoneId && Number(r.peopleNumber) > 0)
+  const valid =
+    rows.every((r) => r.title.trim() && r.date && r.time && r.zoneId && Number(r.peopleNumber) > 0) &&
+    // Who covers what is worked out from the shifts of the rows' dates, so wait for them
+    !(workerIds.length > 0 && (shifts.isFetching || shifts.isPlaceholderData))
   const single = rows.length === 1
 
   return (
@@ -341,102 +403,155 @@ export function EventFormDialog({
       busy={mutation.isPending}
       wide
       footer={
-        <>
-          {!event && (
-            <Button
-              variant="ghost"
-              icon={Plus}
-              className="spacer"
-              onClick={() => {
-                const last = rows[rows.length - 1]
-                setRows((rs) => [...rs, { ...emptyRow(last.date, last.zoneId), time: last.time }])
-              }}
-            >
-              {t.eventForm.another}
+        savedOnly ? (
+          <Button variant="primary" onClick={onClose}>
+            {t.common.close}
+          </Button>
+        ) : (
+          <>
+            {!event && (
+              <Button
+                variant="ghost"
+                icon={Plus}
+                className="spacer"
+                onClick={() => {
+                  const last = rows[rows.length - 1]
+                  setRows((rs) => [...rs, { ...emptyRow(last.date, last.zoneId), time: last.time }])
+                }}
+              >
+                {t.eventForm.another}
+              </Button>
+            )}
+            <Button variant="ghost" onClick={onClose}>
+              {t.common.cancel}
             </Button>
-          )}
-          <Button variant="ghost" onClick={onClose}>
-            {t.common.cancel}
-          </Button>
-          <Button variant="primary" disabled={!valid} loading={mutation.isPending} onClick={() => mutation.mutate()}>
-            {event ? t.common.save : t.eventForm.submit(rows.length)}
-          </Button>
-        </>
+            <Button variant="primary" disabled={!valid} loading={mutation.isPending} onClick={() => mutation.mutate()}>
+              {event ? t.common.save : t.eventForm.submit(rows.length)}
+            </Button>
+          </>
+        )
       }
     >
-      <div className="form">
-        {single ? (
-          <SingleEventFields row={rows[0]} zones={zones} onChange={(p) => set(0, p)} error={(f) => fieldError(0, f)} />
-        ) : (
-          <div className="batch-rows">
-            <div className="batch-head">
-              <span>{t.eventForm.title}</span>
-              <span>{t.eventForm.date}</span>
-              <span>{t.eventForm.time}</span>
-              <span>{t.eventForm.zone}</span>
-              <span>{t.eventForm.guests}</span>
-              <span />
-            </div>
-            {rows.map((r, i) => (
-              <div key={i} className={i === failedIndex ? 'batch-row failed' : 'batch-row'}>
-                <input
-                  className="input"
-                  placeholder={t.eventForm.title}
-                  aria-label={t.eventForm.title}
-                  value={r.title}
-                  onChange={(e) => set(i, { title: e.target.value })}
-                  aria-invalid={!!fieldError(i, 'title')}
-                />
-                <input
-                  className="input mono"
-                  type="date"
-                  aria-label={t.eventForm.date}
-                  value={r.date}
-                  onChange={(e) => set(i, { date: e.target.value })}
-                />
-                <input
-                  className="input mono"
-                  type="time"
-                  aria-label={t.eventForm.time}
-                  value={r.time}
-                  onChange={(e) => set(i, { time: e.target.value })}
-                />
-                <select
-                  className="select"
-                  aria-label={t.eventForm.zone}
-                  value={r.zoneId}
-                  onChange={(e) => set(i, { zoneId: Number(e.target.value) })}
-                >
-                  {zones.map((z) => (
-                    <option key={z.id} value={z.id}>
-                      {z.name}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  className="input mono"
-                  type="number"
-                  min={1}
-                  aria-label={t.eventForm.guests}
-                  placeholder="0"
-                  value={r.peopleNumber}
-                  onChange={(e) => set(i, { peopleNumber: e.target.value })}
-                />
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  iconOnly
-                  icon={X}
-                  aria-label={t.eventForm.removeRow}
-                  onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))}
-                  style={{ marginTop: 3 }}
-                />
+      {savedOnly ? (
+        <div className="form">
+          <p style={{ margin: 0 }}>{t.eventForm.savedNotAssigned(savedOnly.saved)}</p>
+          <ErrorNote error={savedOnly.reason} />
+        </div>
+      ) : (
+        <div className="form">
+          {single ? (
+            <SingleEventFields row={rows[0]} zones={zones} onChange={(p) => set(0, p)} error={(f) => fieldError(0, f)} />
+          ) : (
+            <div className="batch-rows">
+              <div className="batch-head">
+                <span>{t.eventForm.title}</span>
+                <span>{t.eventForm.date}</span>
+                <span>{t.eventForm.time}</span>
+                <span>{t.eventForm.zone}</span>
+                <span>{t.eventForm.guests}</span>
+                <span />
               </div>
-            ))}
-          </div>
-        )}
-        <ErrorNote error={mutation.error} />
-      </div>
+              {rows.map((r, i) => (
+                <div key={i} className={i === failedIndex ? 'batch-row failed' : 'batch-row'}>
+                  <input
+                    className="input"
+                    placeholder={t.eventForm.title}
+                    aria-label={t.eventForm.title}
+                    value={r.title}
+                    onChange={(e) => set(i, { title: e.target.value })}
+                    aria-invalid={!!fieldError(i, 'title')}
+                  />
+                  <input
+                    className="input mono"
+                    type="date"
+                    aria-label={t.eventForm.date}
+                    value={r.date}
+                    onChange={(e) => set(i, { date: e.target.value })}
+                  />
+                  <input
+                    className="input mono"
+                    type="time"
+                    aria-label={t.eventForm.time}
+                    value={r.time}
+                    onChange={(e) => set(i, { time: e.target.value })}
+                  />
+                  <select
+                    className="select"
+                    aria-label={t.eventForm.zone}
+                    value={r.zoneId}
+                    onChange={(e) => set(i, { zoneId: Number(e.target.value) })}
+                  >
+                    {zones.map((z) => (
+                      <option key={z.id} value={z.id}>
+                        {z.name}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    className="input mono"
+                    type="number"
+                    min={1}
+                    aria-label={t.eventForm.guests}
+                    placeholder="0"
+                    value={r.peopleNumber}
+                    onChange={(e) => set(i, { peopleNumber: e.target.value })}
+                  />
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    iconOnly
+                    icon={X}
+                    aria-label={t.eventForm.removeRow}
+                    onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))}
+                    style={{ marginTop: 3 }}
+                  />
+                </div>
+              ))}
+            </div>
+          )}
+          {!event && (
+            <div className="field">
+              <span className="label">{t.eventForm.assignTo}</span>
+              {active.length === 0 ? (
+                <span className="hint">{t.eventForm.nobodyActive}</span>
+              ) : shifts.isLoading || shifts.isPlaceholderData ? (
+                <span className="hint" aria-busy="true">
+                  {t.eventForm.checkingShifts}
+                </span>
+              ) : (
+                <>
+                  <div className="chips">
+                    {active.map((s) => {
+                      const covered = coveredRows(s.userId).length
+                      const picked = workerIds.includes(s.userId)
+                      return (
+                        <button
+                          key={s.userId}
+                          className="chip"
+                          aria-pressed={picked && covered > 0}
+                          disabled={covered === 0}
+                          title={covered === 0 ? t.eventForm.noShift : undefined}
+                          onClick={() =>
+                            setWorkerIds((w) => (picked ? w.filter((id) => id !== s.userId) : [...w, s.userId]))
+                          }
+                        >
+                          <Avatar size="sm" initials={s.initials} />
+                          {s.name}
+                          <span className="mono muted" style={{ fontSize: 12 }}>
+                            {covered === 0 ? t.eventForm.noShift : t.eventForm.covers(covered, rows.length)}
+                          </span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                  <span className="hint">{t.eventForm.assignHint}</span>
+                </>
+              )}
+            </div>
+          )}
+          <ErrorNote error={mutation.error} />
+        </div>
+      )}
     </Dialog>
   )
 }

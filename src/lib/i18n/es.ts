@@ -200,6 +200,12 @@ export const es = {
     sameTime: 'Empieza y termina a la misma hora',
     tooLong: 'Un turno puede durar 16 horas como máximo',
     preview: 'Vista previa',
+    events: 'Asignar también a eventos',
+    eventsHint: 'Solo los que cubre el turno. Cada persona recibe un solo email con sus turnos y eventos.',
+    noEvents: 'No hay eventos en esa zona durante el turno',
+    loadingEvents: 'Buscando eventos…',
+    addedWithEvents: (shifts: number, assignments: number) =>
+      `${shifts === 1 ? '1 turno añadido' : `${shifts} turnos añadidos`} y ${assignments === 1 ? '1 asignación a evento' : `${assignments} asignaciones a eventos`}`,
   },
   shiftEdit: {
     title: 'Editar turno',
@@ -276,6 +282,17 @@ export const es = {
     notesHint: 'Opcional, hasta 500 caracteres',
     notesPlaceholder: 'Menú cerrado, 2 mesas vegetarianas',
     removeRow: 'Quitar fila',
+    assignTo: 'Asignar a',
+    assignHint: 'Opcional. Cada persona queda en los eventos que cubre su turno y recibe un solo email con todos.',
+    checkingShifts: 'Comprobando turnos…',
+    nobodyActive: 'No hay personal activo en este local',
+    /** On a person's chip: how many of the form's events their shifts cover */
+    covers: (n: number, total: number) => (n === total ? (total === 1 ? 'De turno' : `Los ${total}`) : `${n} de ${total}`),
+    noShift: 'Sin turno a esa hora',
+    addedAndAssigned: (events: number, people: number) =>
+      `${events === 1 ? '1 evento añadido' : `${events} eventos añadidos`} y ${people === 1 ? '1 persona asignada' : `${people} personas asignadas`}`,
+    savedNotAssigned: (n: number) =>
+      `${n === 1 ? 'El evento se ha guardado' : `Los ${n} eventos se han guardado`}, pero no se pudo asignar al personal. Asígnalo desde cada evento.`,
   },
   eventsPage: {
     title: 'Eventos',

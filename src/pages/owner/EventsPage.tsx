@@ -171,9 +171,9 @@ export default function EventsPage() {
           onAddShift={(draft) => setModal({ kind: 'shift', draft })}
         />
       )}
-      {modal?.kind === 'new' && <EventFormDialog zones={zoneList} defaultDate={day} timeZone={timeZone} onClose={() => setModal(null)} />}
+      {modal?.kind === 'new' && <EventFormDialog zones={zoneList} ownerId={me.id} staff={staffList} defaultDate={day} timeZone={timeZone} onClose={() => setModal(null)} />}
       {modal?.kind === 'edit' && (
-        <EventFormDialog zones={zoneList} event={modal.event} defaultDate={day} timeZone={timeZone} onClose={() => setModal(null)} />
+        <EventFormDialog zones={zoneList} ownerId={me.id} staff={staffList} event={modal.event} defaultDate={day} timeZone={timeZone} onClose={() => setModal(null)} />
       )}
       {modal?.kind === 'shift' && (
         <ShiftBatchDialog
