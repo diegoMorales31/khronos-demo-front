@@ -17,6 +17,8 @@ export class ApiError extends Error {
   fieldErrors: Record<string, string>
   /** Index of the failing item in a batch request, read from "Shift [2]: ..." style messages */
   batchIndex: number | null
+  /** What that index counts, "Shift" or "Assignment", for requests that send both */
+  batchItem: string | null
   /** Seconds to wait before trying again, from the Retry-After header of a 429 */
   retryAfter: number | null
   /**
@@ -28,12 +30,13 @@ export class ApiError extends Error {
   details: Record<string, string>
 
   constructor(body: ApiErrorBody, options: { kind?: ApiErrorKind; retryAfter?: number | null } = {}) {
-    const match = /^\w+ \[(\d+)\]: (.*)$/s.exec(body.message ?? '')
-    super(match ? match[2] : body.message || 'Something went wrong')
+    const match = /^(\w+) \[(\d+)\]: (.*)$/s.exec(body.message ?? '')
+    super(match ? match[3] : body.message || 'Something went wrong')
     this.status = body.status
     this.kind = options.kind ?? (body.status === 0 ? 'network' : body.status === 429 ? 'rate-limited' : 'api')
     this.fieldErrors = body.fieldErrors ?? {}
-    this.batchIndex = match ? Number(match[1]) : null
+    this.batchIndex = match ? Number(match[2]) : null
+    this.batchItem = match ? match[1] : null
     this.retryAfter = options.retryAfter ?? null
     this.code = typeof body.code === 'string' && body.code ? body.code : undefined
     this.details = Object.fromEntries(

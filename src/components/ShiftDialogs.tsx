@@ -4,9 +4,9 @@ import { ChevronLeft, ChevronRight, Moon, Trash2 } from 'lucide-react'
 import { ApiError } from '../api/client'
 import { api } from '../api/endpoints'
 import type { Shift, ShiftInput, Zone } from '../api/types'
-import { useInvalidate, type StaffMember } from '../lib/queries'
+import { useAssignments, useEvents, useInvalidate, type StaffMember } from '../lib/queries'
 import { useFmt, useT, type Messages } from '../lib/i18n'
-import { addDays, durationLabel, endsNextDay, hhmm, shiftTimeIssue, weekDays, zonedToday } from '../lib/time'
+import { addDays, durationLabel, endsNextDay, eventDate, eventTime, hhmm, shiftCovers, shiftTimeIssue, weekDays, zonedToday } from '../lib/time'
 import { Avatar, Button, ConfirmDialog, Dialog, ErrorNote, Field, ShiftTimes, useToast } from './ui'
 
 /**
@@ -44,11 +44,15 @@ export interface ShiftDraft {
   dates?: string[]
   startTime?: string
   endTime?: string
+  /** Events to put the people on too, when the shift is added for them */
+  eventIds?: number[]
 }
 
 /**
  * Schedules several people on several days in one go. The API saves the batch in a single
  * transaction, so if one shift clashes nothing is saved and the failing row is pointed out.
+ * The people can also be put on the events the new shift covers, in the same request, so each
+ * gets one email with their shifts and events.
  */
 export function ShiftBatchDialog({
   staff,
@@ -82,6 +86,7 @@ export function ShiftBatchDialog({
   const [startTime, setStartTime] = useState(draft?.startTime ?? '09:00')
   const [endTime, setEndTime] = useState(draft?.endTime ?? '17:00')
   const [failedIndex, setFailedIndex] = useState<number | null>(null)
+  const [eventIds, setEventIds] = useState<number[]>(draft?.eventIds ?? [])
 
   const times = shiftTimes(startTime, endTime, t)
   const timeError = times.error
@@ -95,15 +100,51 @@ export function ShiftBatchDialog({
     )
   }, [dates, workerIds, zoneId, startTime, endTime, now])
 
+  // Events the new shift covers on the days picked; a night shift reaches into the next day
+  const venueId = zones[0]?.establishmentId
+  const sortedDates = [...dates].sort()
+  const eventRange = { from: sortedDates[0] ?? now, to: addDays(sortedDates[sortedDates.length - 1] ?? now, 1) }
+  const wantEvents = !!zoneId && dates.length > 0 && !timeError
+  const events = useEvents(wantEvents ? venueId : undefined, eventRange)
+  const assignments = useAssignments(wantEvents ? venueId : undefined, eventRange)
+  const eventsLoading = events.isLoading || events.isPlaceholderData || assignments.loading
+  const coverable = useMemo(
+    () =>
+      !wantEvents
+        ? []
+        : (events.data ?? []).filter(
+            (e) =>
+              eventDate(e.dateTime) >= now &&
+              dates.some((date) => shiftCovers({ zoneId: Number(zoneId), date, startTime, endTime }, e)),
+          ),
+    [wantEvents, events.data, dates, zoneId, startTime, endTime, now],
+  )
+  // People already on an event are left out of it, which the API would otherwise refuse
+  const pairs = coverable
+    .filter((e) => eventIds.includes(e.id))
+    .flatMap((e) =>
+      workerIds
+        .filter((workerId) => !assignments.byEvent.get(e.id)?.some((a) => a.workerId === workerId))
+        .map((workerId) => ({ workerId, eventId: e.id })),
+    )
+
   const mutation = useMutation({
-    mutationFn: () => api.shifts.create(batch),
+    mutationFn: async () => {
+      if (pairs.length === 0) return { shifts: await api.shifts.create(batch), assignments: [] }
+      return api.shifts.createWithEvents({ shifts: batch, assignments: pairs })
+    },
     onMutate: () => setFailedIndex(null),
     onSuccess: async (created) => {
       await invalidate.schedule()
-      toast(t.shiftBatch.added(created.length))
+      toast(
+        created.assignments.length
+          ? t.shiftBatch.addedWithEvents(created.shifts.length, created.assignments.length)
+          : t.shiftBatch.added(created.shifts.length),
+      )
       onClose()
     },
-    onError: (e) => setFailedIndex(e instanceof ApiError ? e.batchIndex : null),
+    // Only a shift's index points at a row of the preview
+    onError: (e) => setFailedIndex(e instanceof ApiError && e.batchItem === 'Shift' ? e.batchIndex : null),
   })
 
   const toggle = <T,>(list: T[], value: T) =>
@@ -111,7 +152,7 @@ export function ShiftBatchDialog({
 
   const nameOf = (id: number) => staff.find((s) => s.userId === id)?.name ?? t.common.unknownPerson(id)
   const zoneName = zones.find((z) => z.id === zoneId)?.name
-  const canSave = batch.length > 0 && !timeError
+  const canSave = batch.length > 0 && !timeError && !(eventIds.length > 0 && eventsLoading)
 
   return (
     <Dialog
@@ -225,6 +266,38 @@ export function ShiftBatchDialog({
           </Field>
         </div>
         <OvernightNote overnight={times.overnight} endTime={endTime} duration={times.duration} />
+
+        {wantEvents && (
+          <div className="field">
+            <span className="label">{t.shiftBatch.events}</span>
+            {eventsLoading ? (
+              <span className="hint" aria-busy="true">
+                {t.shiftBatch.loadingEvents}
+              </span>
+            ) : coverable.length === 0 ? (
+              <span className="hint">{t.shiftBatch.noEvents}</span>
+            ) : (
+              <>
+                <div className="chips">
+                  {coverable.map((e) => (
+                    <button
+                      key={e.id}
+                      className="chip plain"
+                      aria-pressed={eventIds.includes(e.id)}
+                      onClick={() => setEventIds((list) => toggle(list, e.id))}
+                    >
+                      {e.title}{' '}
+                      <span className="sub">
+                        {fmt.day(eventDate(e.dateTime))} · {eventTime(e.dateTime)}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+                <span className="hint">{t.shiftBatch.eventsHint}</span>
+              </>
+            )}
+          </div>
+        )}
 
         {batch.length > 0 && !timeError && (
           <div className="field">

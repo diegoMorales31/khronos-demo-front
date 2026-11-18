@@ -262,9 +262,9 @@ export default function SchedulePage() {
           onClose={() => setModal(null)}
         />
       )}
-      {modal?.kind === 'new-event' && <EventFormDialog zones={zoneList} defaultDate={date} timeZone={timeZone} onClose={() => setModal(null)} />}
+      {modal?.kind === 'new-event' && <EventFormDialog zones={zoneList} ownerId={me.id} staff={staffList} defaultDate={date} timeZone={timeZone} onClose={() => setModal(null)} />}
       {modal?.kind === 'edit-event' && (
-        <EventFormDialog zones={zoneList} event={modal.event} defaultDate={date} timeZone={timeZone} onClose={() => setModal(null)} />
+        <EventFormDialog zones={zoneList} ownerId={me.id} staff={staffList} event={modal.event} defaultDate={date} timeZone={timeZone} onClose={() => setModal(null)} />
       )}
     </div>
   )
