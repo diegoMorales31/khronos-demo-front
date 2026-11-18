@@ -1,25 +1,35 @@
 import { useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { Check, Map as MapIcon, Pencil, Plus, Trash2, X } from 'lucide-react'
+import { ApiError } from '../../api/client'
 import { api } from '../../api/endpoints'
 import type { Zone } from '../../api/types'
 import { useMe } from '../../auth/AuthContext'
-import { Button, ConfirmDialog, Empty, ErrorNote, Field, Loading, PageHead, pluralize, useToast } from '../../components/ui'
+import { TimeZoneField } from '../../components/TimeZoneField'
+import { Button, ConfirmDialog, Empty, ErrorNote, Field, Loading, PageHead, useToast } from '../../components/ui'
+import { useT } from '../../lib/i18n'
 import { useEvents, useInvalidate, useShifts, useZones } from '../../lib/queries'
-import { eventDate, today } from '../../lib/time'
+import { addDays, DEFAULT_TIME_ZONE, eventDate, shiftWindow, venueTimeZone, zonedToday } from '../../lib/time'
 import { useVenue } from '../../lib/VenueContext'
 
 export default function VenuePage() {
+  const t = useT()
   const me = useMe()
   const { venue } = useVenue()
+  // Only what is ahead matters here: it is what a zone delete would cancel. Today is the venue's,
+  // and shifts come from yesterday on, as a night shift that started then may still be running.
+  const venueZone = venueTimeZone(venue)
+  const day = zonedToday(venueZone)
   const zones = useZones(venue?.id)
-  const shifts = useShifts(me.id, zones.data?.map((z) => z.id))
-  const events = useEvents(venue?.id)
+  const shifts = useShifts(me.id, zones.data?.map((z) => z.id), { from: addDays(day, -1) })
+  const events = useEvents(venue?.id, { from: day })
   const invalidate = useInvalidate()
   const toast = useToast()
 
   const [name, setName] = useState(venue?.establishmentName ?? '')
   const [address, setAddress] = useState(venue?.establishmentAddress ?? '')
+  const savedZone = venue?.timeZone || DEFAULT_TIME_ZONE
+  const [timeZone, setTimeZone] = useState(savedZone)
   const [newZone, setNewZone] = useState('')
   const [editing, setEditing] = useState<{ id: number; name: string } | null>(null)
   const [deleting, setDeleting] = useState<Zone | null>(null)
@@ -30,10 +40,11 @@ export default function VenuePage() {
         establishmentName: name.trim(),
         establishmentAddress: address.trim(),
         ownerId: me.id,
+        timeZone,
       }),
     onSuccess: async () => {
       await invalidate.venues()
-      toast('Venue saved')
+      toast(t.venuePage.saved)
     },
   })
 
@@ -42,7 +53,7 @@ export default function VenuePage() {
     onSuccess: async (z) => {
       setNewZone('')
       await invalidate.zones()
-      toast(`${z.name} added`)
+      toast(t.venuePage.zoneAdded(z.name))
     },
   })
 
@@ -55,20 +66,23 @@ export default function VenuePage() {
   })
 
   if (!venue) return null
-  const t = today()
+  const now = Date.now()
+  // A shift is ahead until it ends
   const upcoming = (zoneId: number) => ({
-    shifts: (shifts.data ?? []).filter((s) => s.zoneId === zoneId && s.date >= t).length,
-    events: (events.data ?? []).filter((e) => e.zoneId === zoneId && eventDate(e.dateTime) >= t).length,
+    shifts: (shifts.data ?? []).filter((s) => s.zoneId === zoneId && shiftWindow(s, venueZone).end > now).length,
+    events: (events.data ?? []).filter((e) => e.zoneId === zoneId && eventDate(e.dateTime) >= day).length,
   })
-  const venueDirty = name.trim() !== venue.establishmentName || address.trim() !== venue.establishmentAddress
+  const venueDirty =
+    name.trim() !== venue.establishmentName || address.trim() !== venue.establishmentAddress || timeZone !== savedZone
+  const venueErrors = saveVenue.error instanceof ApiError ? saveVenue.error.fieldErrors : {}
 
   return (
     <div className="page" style={{ maxWidth: 880 }}>
-      <PageHead title="Venue and zones" sub="Zones are the areas people work in, like Terrace, Kitchen or Main hall." />
+      <PageHead title={t.venuePage.title} sub={t.venuePage.sub} />
 
       <section className="card">
         <div className="card-head">
-          <h2>Zones</h2>
+          <h2>{t.venuePage.zones}</h2>
           <span className="muted mono" style={{ fontSize: 12 }}>
             {zones.data?.length ?? 0}
           </span>
@@ -78,8 +92,8 @@ export default function VenuePage() {
             <Loading rows={2} />
           </div>
         ) : zones.data?.length === 0 ? (
-          <Empty icon={MapIcon} title="No zones yet">
-            Add the first one below. Every shift and event belongs to a zone.
+          <Empty icon={MapIcon} title={t.venuePage.noZones}>
+            {t.venuePage.noZonesBody}
           </Empty>
         ) : (
           <div className="list">
@@ -100,29 +114,29 @@ export default function VenuePage() {
                       <input
                         className="input"
                         style={{ maxWidth: 280 }}
-                        aria-label="Zone name"
+                        aria-label={t.venuePage.zoneName}
                         autoFocus
                         maxLength={50}
                         value={editing.name}
                         onChange={(e) => setEditing({ id: z.id, name: e.target.value })}
                       />
                       <Button size="sm" variant="primary" type="submit" icon={Check} loading={renameZone.isPending}>
-                        Save
+                        {t.common.save}
                       </Button>
-                      <Button size="sm" variant="ghost" iconOnly icon={X} aria-label="Cancel" onClick={() => setEditing(null)} />
+                      <Button size="sm" variant="ghost" iconOnly icon={X} aria-label={t.common.cancel} onClick={() => setEditing(null)} />
                     </form>
                   ) : (
                     <>
                       <span style={{ flex: 1, fontWeight: 500 }}>{z.name}</span>
                       <span className="muted mono hide-sm" style={{ fontSize: 12 }}>
-                        {pluralize(u.shifts, 'shift')} · {pluralize(u.events, 'event')} ahead
+                        {t.venuePage.ahead(u.shifts, u.events)}
                       </span>
                       <Button
                         size="sm"
                         variant="ghost"
                         iconOnly
                         icon={Pencil}
-                        aria-label={`Rename ${z.name}`}
+                        aria-label={t.venuePage.rename(z.name)}
                         onClick={() => setEditing({ id: z.id, name: z.name })}
                       />
                       <Button
@@ -130,7 +144,7 @@ export default function VenuePage() {
                         variant="ghost"
                         iconOnly
                         icon={Trash2}
-                        aria-label={`Delete ${z.name}`}
+                        aria-label={t.venuePage.delete(z.name)}
                         onClick={() => setDeleting(z)}
                       />
                     </>
@@ -150,14 +164,14 @@ export default function VenuePage() {
         >
           <input
             className="input"
-            placeholder="New zone name"
-            aria-label="New zone name"
+            placeholder={t.venuePage.newZone}
+            aria-label={t.venuePage.newZone}
             maxLength={50}
             value={newZone}
             onChange={(e) => setNewZone(e.target.value)}
           />
           <Button type="submit" icon={Plus} disabled={!newZone.trim()} loading={addZone.isPending}>
-            Add zone
+            {t.venuePage.addZone}
           </Button>
         </form>
         {(addZone.error || renameZone.error) && (
@@ -169,7 +183,7 @@ export default function VenuePage() {
 
       <section className="card">
         <div className="card-head">
-          <h2>Venue details</h2>
+          <h2>{t.venuePage.details}</h2>
         </div>
         <form
           className="card-body form"
@@ -179,19 +193,20 @@ export default function VenuePage() {
           }}
         >
           <div className="row-2">
-            <Field label="Name">
+            <Field label={t.venuePage.name}>
               {(id) => <input id={id} className="input" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />}
             </Field>
-            <Field label="Address">
+            <Field label={t.venuePage.address}>
               {(id) => (
                 <input id={id} className="input" maxLength={255} value={address} onChange={(e) => setAddress(e.target.value)} />
               )}
             </Field>
           </div>
+          <TimeZoneField value={timeZone} onChange={setTimeZone} error={venueErrors.timeZone} />
           <ErrorNote error={saveVenue.error} />
           <div>
             <Button type="submit" variant="primary" disabled={!venueDirty || !name.trim() || !address.trim()} loading={saveVenue.isPending}>
-              Save details
+              {t.venuePage.saveDetails}
             </Button>
           </div>
         </form>
@@ -199,20 +214,18 @@ export default function VenuePage() {
 
       {deleting && (
         <ConfirmDialog
-          title={`Delete ${deleting.name}`}
-          confirmLabel="Delete zone"
+          title={t.venuePage.deleteTitle(deleting.name)}
+          confirmLabel={t.venuePage.deleteConfirm}
           onClose={() => setDeleting(null)}
           onConfirm={async () => {
             await api.zones.remove(deleting.id)
             await Promise.all([invalidate.zones(), invalidate.schedule()])
-            toast(`${deleting.name} deleted`)
+            toast(t.venuePage.deleted(deleting.name))
           }}
         >
           {(() => {
             const u = upcoming(deleting.id)
-            return u.shifts || u.events
-              ? `This also deletes every shift and event in it, including ${pluralize(u.shifts, 'upcoming shift')} and ${pluralize(u.events, 'upcoming event')}. People on those events are emailed. This cannot be undone.`
-              : 'This also deletes any past shifts and events recorded in it. This cannot be undone.'
+            return u.shifts || u.events ? t.venuePage.deleteBodyAhead(u.shifts, u.events) : t.venuePage.deleteBody
           })()}
         </ConfirmDialog>
       )}
