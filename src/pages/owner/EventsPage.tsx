@@ -4,34 +4,43 @@ import type { KEvent } from '../../api/types'
 import { useMe } from '../../auth/AuthContext'
 import { EventDrawer, EventFormDialog } from '../../components/EventDialogs'
 import { ShiftBatchDialog, type ShiftDraft } from '../../components/ShiftDialogs'
-import { Avatar, Button, Empty, ErrorNote, Loading, PageHead, pluralize } from '../../components/ui'
+import { Avatar, Button, Empty, ErrorNote, Loading, PageHead } from '../../components/ui'
+import { useFmt, useT } from '../../lib/i18n'
 import { useAssignments, useEvents, useShifts, useStaff, useZones } from '../../lib/queries'
-import { eventDate, eventTime, fmt, today } from '../../lib/time'
+import { addDays, eventDate, eventTime, venueTimeZone, zonedToday } from '../../lib/time'
 import { useVenue } from '../../lib/VenueContext'
 
 type Modal = { kind: 'new' } | { kind: 'edit'; event: KEvent } | { kind: 'shift'; draft: ShiftDraft } | null
 
 export default function EventsPage() {
+  const t = useT()
+  const fmt = useFmt()
   const me = useMe()
   const { venue } = useVenue()
   const [when, setWhen] = useState<'upcoming' | 'past'>('upcoming')
   const [eventId, setEventId] = useState<number | null>(null)
   const [modal, setModal] = useState<Modal>(null)
 
+  // Upcoming fetches from today on, past fetches up to yesterday; today is the venue's
+  const timeZone = venueTimeZone(venue)
+  const day = zonedToday(timeZone)
+  const range = when === 'upcoming' ? { from: day } : { to: addDays(day, -1) }
+  // A night shift of the day before can cover an event in today's small hours
+  const shiftRange = when === 'upcoming' ? { from: addDays(day, -1) } : range
   const zones = useZones(venue?.id)
   const staff = useStaff(venue?.id)
-  const shifts = useShifts(me.id, zones.data?.map((z) => z.id))
-  const events = useEvents(venue?.id)
+  const shifts = useShifts(me.id, zones.data?.map((z) => z.id), shiftRange)
+  const events = useEvents(venue?.id, range)
+  const assignments = useAssignments(venue?.id, range)
+  const byEvent = assignments.byEvent
 
-  const t = today()
   const list = useMemo(() => {
     const all = events.data ?? []
     return when === 'upcoming'
-      ? all.filter((e) => eventDate(e.dateTime) >= t)
-      : all.filter((e) => eventDate(e.dateTime) < t).reverse()
-  }, [events.data, when, t])
+      ? all.filter((e) => eventDate(e.dateTime) >= day)
+      : all.filter((e) => eventDate(e.dateTime) < day).reverse()
+  }, [events.data, when, day])
 
-  const { byEvent } = useAssignments(list)
   const staffList = staff.data ?? []
   const zoneList = zones.data ?? []
   const selected = (events.data ?? []).find((e) => e.id === eventId) ?? null
@@ -46,29 +55,30 @@ export default function EventsPage() {
   }, [list])
 
   const unstaffed = list.filter((e) => (byEvent.get(e.id)?.length ?? 0) === 0).length
-  const loading = zones.isLoading || staff.isLoading || events.isLoading
-  const error = zones.error ?? staff.error ?? events.error ?? shifts.error
+  // While another range loads, the previous one is still in events.data
+  const loading = zones.isLoading || staff.isLoading || events.isLoading || events.isPlaceholderData
+  const error = zones.error ?? staff.error ?? events.error ?? shifts.error ?? assignments.error
 
   return (
     <div className="page">
       <PageHead
-        title="Events"
+        title={t.eventsPage.title}
         sub={
           when === 'upcoming' && list.length
-            ? `${pluralize(list.length, 'upcoming event')}${unstaffed ? `, ${unstaffed} with nobody on them` : ''}`
+            ? t.eventsPage.summary(list.length, assignments.loading ? 0 : unstaffed)
             : undefined
         }
       >
-        <div className="segmented" role="group" aria-label="Show">
+        <div className="segmented" role="group" aria-label={t.common.show}>
           <button aria-pressed={when === 'upcoming'} onClick={() => setWhen('upcoming')}>
-            Upcoming
+            {t.common.upcoming}
           </button>
           <button aria-pressed={when === 'past'} onClick={() => setWhen('past')}>
-            Past
+            {t.common.past}
           </button>
         </div>
         <Button variant="primary" icon={Plus} onClick={() => setModal({ kind: 'new' })} disabled={!zoneList.length}>
-          New events
+          {t.eventsPage.newEvents}
         </Button>
       </PageHead>
 
@@ -80,29 +90,29 @@ export default function EventsPage() {
         <div className="card">
           <Empty
             icon={CalendarClock}
-            title={when === 'upcoming' ? 'No upcoming events' : 'No past events'}
+            title={when === 'upcoming' ? t.eventsPage.noUpcoming : t.eventsPage.noPast}
             action={
               when === 'upcoming' && zoneList.length > 0 ? (
                 <Button variant="primary" icon={Plus} onClick={() => setModal({ kind: 'new' })}>
-                  New events
+                  {t.eventsPage.newEvents}
                 </Button>
               ) : undefined
             }
           >
             {when === 'upcoming'
               ? zoneList.length
-                ? 'Weddings, private dinners, tastings. Add them here and staff them from the people on shift.'
-                : 'Add a zone on the Venue page first, then events can be placed in it.'
+                ? t.eventsPage.emptyBody
+                : t.eventsPage.emptyNoZones
               : undefined}
           </Empty>
         </div>
       ) : (
         <div className="agenda">
-          {groups.map(([day, dayEvents]) => (
-            <div key={day} className="agenda-day">
+          {groups.map(([date, dayEvents]) => (
+            <div key={date} className="agenda-day">
               <div className="agenda-date">
-                <div className="d">{fmt.agenda(day).title}</div>
-                <div className="w">{fmt.agenda(day).sub}</div>
+                <div className="d">{fmt.agenda(date, day).title}</div>
+                <div className="w">{fmt.agenda(date, day).sub}</div>
               </div>
               <div className="agenda-items">
                 {dayEvents.map((e) => {
@@ -114,15 +124,15 @@ export default function EventsPage() {
                         <span className="title">{e.title}</span>
                         <br />
                         <span className="meta">
-                          {e.zoneName} · {e.peopleNumber} guests
+                          {e.zoneName} · {t.common.guests(e.peopleNumber)}
                         </span>
                       </span>
                       <span className="staffing">
-                        {on.length === 0 ? (
+                        {assignments.loading ? null : on.length === 0 ? (
                           when === 'upcoming' ? (
-                            <span className="unstaffed">Nobody on it</span>
+                            <span className="unstaffed">{t.eventsPage.nobodyOnIt}</span>
                           ) : (
-                            <span className="muted">Nobody</span>
+                            <span className="muted">{t.eventsPage.nobody}</span>
                           )
                         ) : (
                           <>
@@ -153,21 +163,25 @@ export default function EventsPage() {
           event={selected}
           staff={staffList}
           shifts={shifts.data ?? []}
+          assignments={byEvent.get(selected.id) ?? []}
+          assignmentsLoading={assignments.loading}
+          timeZone={timeZone}
           onClose={() => setEventId(null)}
           onEdit={() => setModal({ kind: 'edit', event: selected })}
           onAddShift={(draft) => setModal({ kind: 'shift', draft })}
         />
       )}
-      {modal?.kind === 'new' && <EventFormDialog zones={zoneList} defaultDate={t} onClose={() => setModal(null)} />}
+      {modal?.kind === 'new' && <EventFormDialog zones={zoneList} defaultDate={day} timeZone={timeZone} onClose={() => setModal(null)} />}
       {modal?.kind === 'edit' && (
-        <EventFormDialog zones={zoneList} event={modal.event} defaultDate={t} onClose={() => setModal(null)} />
+        <EventFormDialog zones={zoneList} event={modal.event} defaultDate={day} timeZone={timeZone} onClose={() => setModal(null)} />
       )}
       {modal?.kind === 'shift' && (
         <ShiftBatchDialog
           staff={staffList}
           zones={zoneList}
-          anchorDate={modal.draft.dates?.[0] ?? t}
+          anchorDate={modal.draft.dates?.[0] ?? day}
           draft={modal.draft}
+          timeZone={timeZone}
           onClose={() => setModal(null)}
         />
       )}

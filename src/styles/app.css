@@ -11,7 +11,8 @@
   --line-strong: rgba(28, 26, 23, 0.16);
   --text: #1c1a17;
   --text-2: #57534d;
-  --text-3: #736d65;
+  /* 4.9:1 on --raised-2, 5.4:1 on --raised */
+  --text-3: #67615a;
 
   --accent: #e8590c;
   --accent-ink: #b9420a;
@@ -52,7 +53,8 @@
     --line-strong: rgba(239, 236, 230, 0.14);
     --text: #efece6;
     --text-2: #aaa59c;
-    --text-3: #8a857c;
+    /* 4.9:1 on --raised-2, 5.5:1 on --raised */
+    --text-3: #9c978e;
 
     --accent: #f76b1c;
     --accent-ink: #ff8a4c;
@@ -133,6 +135,31 @@ a {
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+/* Read by screen readers, not shown. Never on a table: a table grows past 1px to fit its cells
+   and, being absolute, widens the page; put it inside a div with this class instead */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* "+1" after a time on the next day */
+.next-day {
+  margin-left: 2px;
+  font-family: var(--mono);
+  font-size: 10px;
+  line-height: 1;
+  vertical-align: 0.45em;
+  color: var(--text-3);
 }
 
 /* ---------- Shell ---------- */
@@ -329,6 +356,7 @@ a {
 
 /* ---------- Controls ---------- */
 
+/* Also on links that look like a button, which are never underlined */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -341,6 +369,7 @@ a {
   background: var(--card);
   color: var(--text);
   font-weight: 500;
+  text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
   transition: background-color 150ms var(--ease), border-color 150ms var(--ease), transform 120ms var(--ease);
@@ -431,7 +460,7 @@ a {
 .select {
   appearance: none;
   padding-right: 32px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23736d65' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%2367615a' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 10px center;
 }
@@ -779,6 +808,10 @@ a {
   gap: 12px;
 }
 
+.stats.stats-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .stat {
   padding: 16px 20px;
   display: flex;
@@ -887,8 +920,7 @@ a {
 }
 
 .board-axis {
-  display: grid;
-  grid-template-columns: var(--name-col) 1fr;
+  display: flex;
   height: 32px;
   border-bottom: 1px solid var(--line);
   position: sticky;
@@ -900,6 +932,8 @@ a {
 
 .board-ticks {
   position: relative;
+  flex: 1;
+  min-width: 0;
 }
 
 .board-tick {
@@ -914,9 +948,20 @@ a {
   transform: translateX(-50%);
 }
 
+/* Says what "+1" means when the day runs past midnight */
+.board-axis-note {
+  display: flex;
+  align-items: center;
+  padding: 0 16px;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 13px;
+  color: var(--text-3);
+  overflow: hidden;
+}
+
 .board-zone-head {
-  display: grid;
-  grid-template-columns: var(--name-col) 1fr;
+  display: flex;
   min-height: 40px;
   background: var(--raised);
   border-bottom: 1px solid var(--line);
@@ -930,6 +975,39 @@ a {
   font-weight: 500;
 }
 
+/* Board rows are flex rows rather than grids: a sticky grid item cannot leave its own
+   cell, while a flex item can travel the whole row. The name column stays put while the
+   hours scroll sideways. */
+.board-axis > :first-child,
+.board-zone-name,
+.board-person,
+.board-empty-zone > span,
+.board-add-cell {
+  flex: none;
+  width: var(--name-col);
+}
+
+.board-axis > :first-child,
+.board-zone-name,
+.board-person,
+.board-empty-zone > span,
+.board-add-cell {
+  position: sticky;
+  left: 0;
+  z-index: 4;
+}
+
+.board-axis > :first-child,
+.board-person,
+.board-empty-zone > span,
+.board-add-cell {
+  background: var(--card);
+}
+
+.board-zone-name {
+  background: var(--raised);
+}
+
 .board-zone-name .count {
   font-family: var(--mono);
   font-size: 12px;
@@ -939,11 +1017,12 @@ a {
 
 .board-lane {
   position: relative;
+  flex: 1;
+  min-width: 0;
 }
 
 .board-row {
-  display: grid;
-  grid-template-columns: var(--name-col) 1fr;
+  display: flex;
   height: 44px;
   border-bottom: 1px solid var(--line);
 }
@@ -980,17 +1059,23 @@ a {
   background: var(--line);
 }
 
+/* Midnight: where the service day carries on into the next calendar day */
+.board-gridline.midnight {
+  width: 0;
+  background: none;
+  border-left: 1px dashed var(--line-strong);
+}
+
 .board-add-row {
   height: 40px;
-  display: grid;
-  grid-template-columns: var(--name-col) 1fr;
+  display: flex;
   border-bottom: 1px solid var(--line);
 }
 
-.board-add-row button {
-  justify-self: start;
-  margin-left: 8px;
-  align-self: center;
+.board-add-cell {
+  display: flex;
+  align-items: center;
+  padding-left: 8px;
 }
 
 .shift-bar {
@@ -999,8 +1084,8 @@ a {
   bottom: 8px;
   display: flex;
   align-items: center;
-  gap: 8px;
   padding: 0 10px;
+  container-type: inline-size;
   border-radius: 6px;
   border: 1px solid transparent;
   background: var(--bar);
@@ -1018,9 +1103,33 @@ a {
   background: var(--bar-hover);
 }
 
+/* Short shifts drop the end time, then all text; the label and tooltip keep the full times */
+@container (max-width: 100px) {
+  .shift-bar .end {
+    display: none;
+  }
+}
+
+@container (max-width: 58px) {
+  .shift-bar .start {
+    display: none;
+  }
+}
+
 .shift-bar.covering {
   border-color: var(--accent-line);
   background: color-mix(in srgb, var(--accent) 12%, var(--bar));
+}
+
+/* Last night's shift, carried on from before midnight: square, dashed start */
+.shift-bar.carried {
+  border-radius: 0 6px 6px 0;
+  border-left: 1px dashed var(--text-3);
+}
+
+.shift-bar .next-day {
+  color: inherit;
+  opacity: 0.75;
 }
 
 /* The signature: a thin line at the event's start time, running through the zone's rows */
@@ -1096,8 +1205,7 @@ a {
 
 .board-empty-zone {
   height: 44px;
-  display: grid;
-  grid-template-columns: var(--name-col) 1fr;
+  display: flex;
   border-bottom: 1px solid var(--line);
   color: var(--text-3);
   font-size: 13px;
@@ -1205,6 +1313,2331 @@ a {
   color: var(--accent-ink);
 }
 
+/* ---------- Hours: clocking in, entries and reports ---------- */
+
+.dot.bad {
+  background: var(--negative);
+}
+
+/* Small word labels on an entry or a person: corrected, voided, open, inactive */
+.tag {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.tag.good {
+  border-color: transparent;
+  background: var(--positive-soft);
+  color: var(--positive);
+}
+
+.tag.warn {
+  border-color: var(--accent-line);
+  color: var(--accent-ink);
+}
+
+.tag.bad {
+  border-color: transparent;
+  background: var(--negative-soft);
+  color: var(--negative);
+}
+
+/* Worked minus planned: always signed, so colour is only a second cue */
+.diff {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.diff.over {
+  color: var(--accent-ink);
+}
+
+.diff.under {
+  color: var(--negative);
+}
+
+.clock-card {
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.clock-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.clock-state {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.clock-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--text-2);
+}
+
+.clock-card .status {
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.clock-card .status .dot {
+  width: 8px;
+  height: 8px;
+}
+
+.clock-figure {
+  font-family: var(--mono);
+  font-size: 28px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.btn.clock-button {
+  height: 48px;
+  min-width: 200px;
+  padding: 0 20px;
+  border-radius: 10px;
+  font-size: 15px;
+}
+
+.clock-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.clock-shift {
+  color: var(--text-2);
+}
+
+/* Period picker above the reports */
+/* Never wider than the page, wherever it sits: as a flex or grid item it would otherwise keep the
+   width of all its shortcuts in a row, and on a phone the shortcuts scroll sideways inside it */
+.period {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.period .segmented {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.period .segmented button {
+  flex: none;
+  white-space: nowrap;
+}
+
+.period-range {
+  font-size: 13px;
+  line-height: 34px;
+  color: var(--text-2);
+}
+
+.period-dates {
+  display: grid;
+  grid-template-columns: repeat(2, 160px);
+  gap: 12px;
+}
+
+/* One day of someone's record */
+.day-card {
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.day-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+
+.day-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 13px;
+}
+
+.day-line.entry {
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.day-line.voided .mono {
+  text-decoration: line-through;
+  color: var(--text-3);
+}
+
+.day-line-action {
+  margin-left: auto;
+}
+
+/* An entry's history, oldest change first */
+.history {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+}
+
+.history-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 0 12px 16px;
+  border-left: 2px solid var(--line-strong);
+  position: relative;
+}
+
+.history-item::before {
+  content: '';
+  position: absolute;
+  left: -5px;
+  top: 17px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--card);
+  border: 2px solid var(--text-3);
+}
+
+.history-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.history-head .mono {
+  font-size: 12px;
+}
+
+.history-action {
+  font-weight: 500;
+}
+
+.history-reason {
+  margin: 0;
+  color: var(--text-2);
+}
+
+/* The owner's hours table */
+.hours-card {
+  overflow-x: auto;
+}
+
+.hours-table th,
+.hours-table td {
+  padding: 0 12px;
+  white-space: nowrap;
+}
+
+.hours-table th:first-child,
+.hours-table td:first-child {
+  padding-left: 20px;
+}
+
+.hours-table th:last-child,
+.hours-table td:last-child {
+  padding-right: 20px;
+}
+
+.hours-table tfoot th,
+.hours-table tfoot td {
+  height: 48px;
+  border-top: 1px solid var(--line-strong);
+  font-weight: 500;
+  text-align: left;
+  color: var(--text);
+  font-size: 14px;
+}
+
+.hours-table tfoot .right {
+  text-align: right;
+}
+
+.sort-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.sort-button:hover,
+.sort-button.active {
+  color: var(--text);
+}
+
+.person-link {
+  text-decoration: none;
+}
+
+.person-link:hover {
+  text-decoration: underline;
+}
+
+.person-text {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.cell-sub {
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.count-warn {
+  color: var(--accent-ink);
+  font-weight: 500;
+}
+
+.count-bad {
+  color: var(--negative);
+  font-weight: 500;
+}
+
+.cell-bar {
+  width: 140px;
+  min-width: 120px;
+}
+
+.hours-bar {
+  position: relative;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--raised-2);
+}
+
+.hours-bar-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  max-width: 100%;
+  border-radius: 4px;
+  background: var(--text-3);
+}
+
+/* The plan, drawn like the board's coverage line */
+.hours-bar-plan {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 0;
+  border-left: 2px solid var(--accent);
+  transform: translateX(-1px);
+}
+
+/* "Now" on the schedule: who is clocked in */
+.now-card .card-head {
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+
+.now-card .card-head h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.now-count {
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.now-empty {
+  margin: 0;
+  padding: 12px 20px;
+  font-size: 13px;
+}
+
+.now-list {
+  list-style: none;
+  margin: 0;
+  padding: 8px 10px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 2px 8px;
+}
+
+.now-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 4px 6px 4px 10px;
+  border-radius: 10px;
+  transition: background-color 150ms var(--ease);
+}
+
+.now-item:hover {
+  background: var(--raised);
+}
+
+.now-item .grow {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.now-item .name {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.now-item .sub {
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-3);
+}
+
+/* A person's page */
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  margin-bottom: -16px;
+  font-size: 13px;
+  color: var(--text-2);
+  text-decoration: none;
+}
+
+.back-link:hover {
+  color: var(--text);
+}
+
+.person-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+}
+
+.person-sub .mono {
+  font-size: 13px;
+}
+
+.person .name.person-link {
+  display: inline-block;
+}
+
+.entry-row {
+  flex-wrap: wrap;
+}
+
+.entry-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.entry-line,
+.entry-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.entry-meta {
+  font-size: 12px;
+}
+
+.entry-day {
+  min-width: 96px;
+  font-weight: 500;
+}
+
+.entry-row.voided .entry-line .mono {
+  text-decoration: line-through;
+  color: var(--text-3);
+}
+
+.entry-actions {
+  flex-wrap: nowrap;
+}
+
+.rate-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 12px;
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.check input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+@media (max-width: 560px) {
+  .rate-form {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .rate-form > .btn {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Sorting picker, for when the table turns into cards */
+.hours-sort {
+  display: none;
+}
+
+@media (max-width: 860px) {
+  .hours-sort {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .hours-sort .label {
+    font-size: 13px;
+    color: var(--text-2);
+    white-space: nowrap;
+  }
+
+  .hours-table thead {
+    display: none;
+  }
+
+  .hours-table,
+  .hours-table tbody,
+  .hours-table tfoot {
+    display: block;
+  }
+
+  .hours-table tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px 12px;
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .hours-table tbody tr:hover {
+    background: none;
+  }
+
+  .hours-table tfoot tr {
+    background: var(--raised);
+    border-radius: 0 0 14px 14px;
+    border-bottom: 0;
+  }
+
+  .hours-table th,
+  .hours-table td,
+  .hours-table th:first-child,
+  .hours-table td:first-child,
+  .hours-table th:last-child,
+  .hours-table td:last-child,
+  .hours-table tfoot th,
+  .hours-table tfoot td {
+    display: block;
+    height: auto;
+    padding: 0;
+    border: 0;
+    text-align: left;
+    white-space: normal;
+  }
+
+  .hours-table tfoot .right {
+    text-align: left;
+  }
+
+  .hours-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 2px;
+    font-family: var(--font);
+    font-size: 11px;
+    line-height: 14px;
+    font-weight: 400;
+    color: var(--text-3);
+  }
+
+  .hours-table .cell-person,
+  .hours-table .cell-bar {
+    grid-column: 1 / -1;
+    width: auto;
+  }
+
+  .hours-table td.cell-bar:empty,
+  .hours-table td.right:empty {
+    display: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .btn.clock-button {
+    width: 100%;
+    height: 52px;
+  }
+
+  .clock-card {
+    padding: 14px 16px;
+  }
+
+  .period-dates {
+    grid-template-columns: 1fr 1fr;
+    width: 100%;
+  }
+}
+
+/* ---------- Summary: the business at a glance ---------- */
+
+.stats.stats-5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.stat .figure.negative {
+  color: var(--negative);
+}
+
+.stat a.meta {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.stat .stat-help {
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+/* A staff cost that leaves someone out: said next to the figure, in words */
+.stat .figure .figure-tag {
+  margin-left: 8px;
+  vertical-align: middle;
+}
+
+.stat .meta.warn {
+  color: var(--accent-ink);
+}
+
+/* While another period loads, the previous one stays, dimmed, with no layout jump */
+.stats-5,
+.chart-card,
+.expenses-card {
+  transition: opacity 150ms var(--ease);
+}
+
+.stats-5[aria-busy='true'],
+.chart-card[aria-busy='true'],
+.expenses-card[aria-busy='true'] {
+  opacity: 0.6;
+}
+
+/* A change against the period before: arrow, signed amount, colour as a second cue */
+.trend {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.trend svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.trend.good {
+  color: var(--positive);
+}
+
+.trend.bad {
+  color: var(--negative);
+}
+
+.compare-note {
+  margin: -12px 0 0;
+  font-size: 13px;
+}
+
+.alert-list {
+  list-style: none;
+  margin: 0;
+  padding: 4px 0;
+}
+
+.alert-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.alert-item:last-child {
+  border-bottom: 0;
+}
+
+.alert-item .grow {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.alert-icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--text-3);
+}
+
+.alert-icon.warn {
+  color: var(--accent-ink);
+}
+
+.alert-title {
+  font-weight: 500;
+}
+
+.alert-note {
+  font-size: 13px;
+  color: var(--text-3);
+}
+
+.alert-item .chip {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 13px;
+  text-decoration: none;
+}
+
+.category-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.category-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 12px;
+  align-items: baseline;
+}
+
+.category-name {
+  font-weight: 500;
+}
+
+.category-amount {
+  text-align: right;
+}
+
+.category-bar {
+  grid-column: 1;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--raised-2);
+  align-self: center;
+}
+
+.category-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--text-3);
+}
+
+.category-share {
+  font-size: 12px;
+  text-align: right;
+}
+
+/* The daily chart: sales next to the total cost, on one axis in euros */
+.chart {
+  margin: 0;
+  padding: 16px 20px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  --chart-h: 180px;
+  --chart-col: 40px;
+}
+
+.chart-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.chart-head h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.chart-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.chart-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+.swatch.sales,
+.chart-bar.sales {
+  background: var(--text-3);
+}
+
+.swatch.cost,
+.chart-bar.cost {
+  background: var(--accent);
+}
+
+.chart-frame {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+}
+
+.chart-axis {
+  position: relative;
+  height: var(--chart-h);
+  min-width: 56px;
+}
+
+.chart-axis span {
+  position: absolute;
+  right: 0;
+  transform: translateY(50%);
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--text-3);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Long periods scroll sideways inside the card, never the page */
+.chart-scroll {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  padding-bottom: 4px;
+}
+
+.chart-plot {
+  position: relative;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(var(--chart-col), 1fr);
+}
+
+.chart-plot.mid {
+  --chart-col: 26px;
+}
+
+.chart-plot.dense {
+  --chart-col: 14px;
+}
+
+.chart-grid {
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--chart-h);
+  pointer-events: none;
+}
+
+.chart-grid span {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px solid var(--line);
+}
+
+.chart-day {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: default;
+}
+
+.chart-bars {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2px;
+  height: var(--chart-h);
+  border-radius: 6px 6px 0 0;
+  transition: background-color 150ms var(--ease);
+}
+
+.chart-day[data-active] .chart-bars,
+.chart-day:hover .chart-bars {
+  background: var(--raised);
+}
+
+.chart-bar {
+  width: clamp(3px, 32%, 12px);
+  border-radius: 4px 4px 0 0;
+}
+
+.chart-x {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 32px;
+  padding-top: 6px;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 13px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.chart-day[data-active] .chart-x {
+  color: var(--text);
+}
+
+.chart-plot.dense .chart-x {
+  align-items: flex-start;
+}
+
+.chart-day.empty .chart-x {
+  opacity: 0.6;
+}
+
+/* Activity and no cash closing: hatched, so the day shows even with no bars, and not by colour alone */
+.swatch.missing,
+.chart-day.missing .chart-bars {
+  background-image: repeating-linear-gradient(135deg, transparent 0 3px, var(--accent-line) 3px 4px);
+}
+
+.swatch.missing {
+  outline: 1px solid var(--accent-line);
+  outline-offset: -1px;
+}
+
+.chart-readout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin: 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.chart-readout-day {
+  font-weight: 500;
+}
+
+/* ---------- Cash closing ---------- */
+
+.cash-day {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cash-day .input {
+  width: 160px;
+}
+
+.cash-note {
+  margin: -12px 0 0;
+  font-size: 13px;
+}
+
+/* Fields on the left, the live figures on the right; one column on phones */
+.cash-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(260px, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.cash-side {
+  position: sticky;
+  top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.cash-group {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.cash-group legend {
+  padding: 0;
+  margin-bottom: 10px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.amount-input {
+  position: relative;
+  display: block;
+}
+
+.amount-input .input {
+  padding-right: 28px;
+  text-align: right;
+  font-size: 15px;
+  height: 40px;
+}
+
+.amount-unit {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-3);
+  pointer-events: none;
+}
+
+.cash-figures {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--raised);
+  overflow: hidden;
+}
+
+.cash-figure {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.cash-figure dt {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--text-2);
+}
+
+.cash-figure dd {
+  margin: 0;
+  text-align: right;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cash-figure-link,
+.cash-figure-hint {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-3);
+}
+
+.cash-difference {
+  border-bottom: 0;
+  background: var(--card);
+}
+
+.cash-difference dt {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.cash-difference dd {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.cash-difference dd .mono {
+  font-size: 22px;
+  line-height: 1.1;
+  font-weight: 500;
+}
+
+.cash-difference-words {
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.cash-difference.over dd {
+  color: var(--accent-ink);
+}
+
+.cash-difference.short dd {
+  color: var(--negative);
+}
+
+.cash-difference.even dd {
+  color: var(--positive);
+}
+
+.cash-difference dd.cash-figure-hint {
+  font-size: 12px;
+  text-align: right;
+}
+
+.cash-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cash-actions .btn-primary {
+  flex: 1;
+}
+
+.cash-actions .btn[aria-disabled='true'] {
+  opacity: 0.6;
+}
+
+.cash-discard {
+  margin-left: auto;
+}
+
+.kv.cash-values {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.cash-values .kv-row {
+  display: contents;
+}
+
+.cash-values dd.mono {
+  text-align: right;
+}
+
+.cash-list-filters {
+  padding-top: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cash-row {
+  display: grid;
+  grid-template-columns: 120px 110px minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.cash-row.selected {
+  background: var(--raised);
+}
+
+.cash-row-sales,
+.cash-row-difference {
+  text-align: right;
+}
+
+/* ---------- Expenses ---------- */
+
+.filters {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+}
+
+.filters > .field {
+  width: 220px;
+}
+
+.expenses-card {
+  overflow-x: auto;
+}
+
+.expenses-total-figures {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px 12px;
+  font-size: 13px;
+}
+
+.expenses-total-figures .figure {
+  font-size: 22px;
+  font-weight: 500;
+}
+
+.expenses-table th,
+.expenses-table td {
+  padding: 0 12px;
+}
+
+.expenses-table th:first-child,
+.expenses-table td:first-child {
+  padding-left: 20px;
+  white-space: nowrap;
+}
+
+.expenses-table th:last-child,
+.expenses-table td:last-child {
+  padding-right: 20px;
+}
+
+.expense-description {
+  min-width: 200px;
+}
+
+.expense-description .name {
+  display: block;
+  font-weight: 500;
+}
+
+.expense-description .cell-sub {
+  display: block;
+}
+
+.expense-amount {
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.expense-actions .actions {
+  justify-content: flex-end;
+}
+
+@media (max-width: 1100px) {
+  .stats.stats-5 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* The fifth card takes the whole row instead of leaving a hole */
+  .stats.stats-5 > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 860px) {
+  .cash-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .cash-side {
+    position: static;
+  }
+
+  /* Expenses turn into cards */
+  .expenses-table thead {
+    display: none;
+  }
+
+  .expenses-table,
+  .expenses-table tbody {
+    display: block;
+  }
+
+  .expenses-table tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px 12px;
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .expenses-table tbody tr:hover {
+    background: none;
+  }
+
+  .expenses-table td,
+  .expenses-table th:first-child,
+  .expenses-table td:first-child,
+  .expenses-table td:last-child {
+    display: block;
+    height: auto;
+    padding: 0;
+    border: 0;
+    text-align: left;
+  }
+
+  .expenses-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 2px;
+    font-family: var(--font);
+    font-size: 11px;
+    line-height: 14px;
+    color: var(--text-3);
+  }
+
+  .expenses-table .expense-description {
+    grid-column: 1 / 3;
+    grid-row: 1;
+    min-width: 0;
+  }
+
+  .expenses-table .expense-amount {
+    grid-column: 3;
+    grid-row: 1;
+    text-align: right;
+    font-size: 15px;
+  }
+
+  .expenses-table .expense-amount::before {
+    display: none !important;
+  }
+
+  .expenses-table .expense-actions {
+    grid-column: 1 / -1;
+  }
+
+  .expenses-table .expense-actions .actions {
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 560px) {
+  .stats.stats-5 {
+    grid-template-columns: 1fr;
+  }
+
+  .chart {
+    padding: 14px 16px 10px;
+    --chart-h: 150px;
+  }
+
+  .cash-row {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      'day status action'
+      'sales difference action';
+    gap: 4px 12px;
+  }
+
+  .cash-row > .entry-day {
+    grid-area: day;
+  }
+
+  .cash-row > .cash-row-status {
+    grid-area: status;
+    text-align: right;
+  }
+
+  .cash-row > .cash-row-sales {
+    grid-area: sales;
+    text-align: left;
+  }
+
+  .cash-row > .cash-row-difference {
+    grid-area: difference;
+  }
+
+  .cash-row > .btn {
+    grid-area: action;
+  }
+
+  .alert-item {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .filters > .field {
+    width: 100%;
+  }
+
+  .cash-actions .btn {
+    flex: 1 1 100%;
+    height: 44px;
+  }
+
+  .cash-discard {
+    margin-left: 0;
+  }
+}
+
+/* ---------- Inventory ---------- */
+
+/* Section tabs under the page title; the current one is underlined with the accent */
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin-top: -8px;
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  height: 40px;
+  padding: 0 12px;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  color: var(--text-2);
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color 150ms var(--ease), border-color 150ms var(--ease);
+}
+
+.tab:hover {
+  color: var(--text);
+}
+
+.tab.active {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+}
+
+.inventory-note {
+  margin: -12px 0 0;
+  font-size: 13px;
+}
+
+.notice .grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.notice .btn {
+  margin: -4px 0;
+}
+
+.link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.link-button:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.stock-filters .check {
+  height: 36px;
+}
+
+.stock-filters > .field {
+  width: 280px;
+}
+
+/* A quantity field: the number on the right, its unit after it */
+.quantity-input {
+  position: relative;
+  display: block;
+}
+
+.quantity-input .input {
+  height: 40px;
+  padding-right: 84px;
+  text-align: right;
+  font-size: 15px;
+}
+
+.quantity-unit {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  max-width: 70px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-3);
+  font-size: 13px;
+  pointer-events: none;
+}
+
+/* The stock: one table, a row group per category; cards on phones */
+.stock-card,
+.movements-card,
+.order-card {
+  overflow-x: auto;
+}
+
+.stock-card,
+.movements-card {
+  transition: opacity 150ms var(--ease);
+}
+
+.stock-card[aria-busy='true'],
+.movements-card[aria-busy='true'] {
+  opacity: 0.6;
+}
+
+.stock-table th,
+.stock-table td {
+  padding: 0 12px;
+}
+
+.stock-table th:first-child,
+.stock-table td:first-child {
+  padding-left: 20px;
+}
+
+.stock-table th:last-child,
+.stock-table td:last-child {
+  padding-right: 20px;
+}
+
+.stock-table .stock-group th {
+  height: 32px;
+  background: var(--raised);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.stock-table tbody tr.stock-group:hover {
+  background: var(--raised);
+}
+
+.stock-table td {
+  height: 56px;
+  white-space: nowrap;
+}
+
+.stock-product {
+  min-width: 200px;
+  white-space: normal !important;
+}
+
+.stock-product .cell-sub {
+  display: block;
+  margin-top: 2px;
+}
+
+.stock-tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-left: 8px;
+  vertical-align: middle;
+}
+
+.stock-tags:empty {
+  display: none;
+}
+
+.stock-qty {
+  font-weight: 500;
+}
+
+.inactive-row td:not(.stock-actions-cell) {
+  opacity: 0.6;
+}
+
+.stock-actions-cell {
+  text-align: right;
+}
+
+.stock-actions {
+  display: inline-grid;
+  grid-template-columns: repeat(4, auto);
+  gap: 6px;
+}
+
+.product-kv {
+  grid-template-columns: 136px 1fr;
+}
+
+.product-kv .stock-tags {
+  margin-left: 4px;
+}
+
+.product-stock {
+  font-size: 18px;
+  font-weight: 500;
+}
+
+.drawer .stock-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.drawer .stock-actions .btn {
+  height: 40px;
+}
+
+/* The period's report inside its card */
+.inventory-report {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.report-figures {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  transition: opacity 150ms var(--ease);
+}
+
+.inventory-report [aria-busy='true'] .report-figures {
+  opacity: 0.6;
+}
+
+.report-figures .stat {
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--raised);
+}
+
+.report-figures .stat .figure {
+  font-size: 22px;
+}
+
+.report-subtitle {
+  margin: 0 0 12px;
+}
+
+/* A movement: which way the adjustment goes, and the stock it leaves */
+.movement-direction {
+  display: flex;
+}
+
+.movement-direction button {
+  flex: 1;
+  height: 34px;
+}
+
+.reason-chips {
+  margin-top: -8px;
+}
+
+.movement-preview {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--raised);
+}
+
+.inventory-hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.form > .inventory-hint {
+  margin-top: -8px;
+}
+
+/* The movements' history */
+.movements-table th,
+.movements-table td {
+  padding: 0 12px;
+}
+
+.movements-table th:first-child,
+.movements-table td:first-child {
+  padding-left: 20px;
+  white-space: nowrap;
+}
+
+.movements-table th:last-child,
+.movements-table td:last-child {
+  padding-right: 20px;
+}
+
+.movements-table td {
+  white-space: nowrap;
+}
+
+.movement-product .name {
+  font-weight: 500;
+}
+
+.movement-order {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+}
+
+.movement-reason {
+  max-width: 260px;
+  white-space: normal !important;
+}
+
+.movement-by {
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+/* The physical count: one row per product, the bar with the total stays at the bottom */
+.count-list .count-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 180px 150px;
+  align-items: center;
+  gap: 4px 16px;
+}
+
+.count-row.counted {
+  background: var(--accent-soft);
+}
+
+.count-product {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.count-product .name {
+  font-weight: 500;
+}
+
+.count-expected {
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.count-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.count-field .error,
+.receive-field .error {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--negative);
+}
+
+.count-diff {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  font-size: 13px;
+}
+
+.count-words {
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.count-bar {
+  position: sticky;
+  bottom: 12px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background: var(--card);
+  box-shadow: var(--shadow-float);
+}
+
+.count-bar-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.count-progress {
+  font-weight: 500;
+}
+
+.count-bar .error {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--negative);
+}
+
+.count-figures .cash-figure dd {
+  max-width: 60%;
+}
+
+.count-changes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.count-changes li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* Orders */
+.order-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 110px 90px 120px;
+  align-items: center;
+}
+
+.order-link {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  text-decoration: none;
+}
+
+.order-link:hover .name {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.order-number {
+  min-width: 40px;
+  color: var(--text-2);
+}
+
+.order-supplier {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.order-supplier .name {
+  font-weight: 500;
+}
+
+.order-date,
+.order-amount {
+  text-align: right;
+}
+
+.order-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.order-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr) 96px 30px;
+  align-items: end;
+  gap: 8px 12px;
+}
+
+.order-line-total {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-end;
+  padding-bottom: 10px;
+}
+
+.order-line-total .label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+
+.order-line-remove {
+  margin-bottom: 5px;
+}
+
+.order-total {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 14px 20px;
+  border-top: 1px solid var(--line);
+  font-weight: 500;
+}
+
+.order-total .figure {
+  font-size: 22px;
+}
+
+.order-total-note {
+  flex-basis: 100%;
+  text-align: right;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.order-total-note:empty {
+  display: none;
+}
+
+.order-actions .spacer {
+  flex: 1;
+}
+
+.order-kv {
+  grid-template-columns: 136px 1fr;
+}
+
+.order-created {
+  margin: 12px 0 0;
+}
+
+.order-table td {
+  white-space: nowrap;
+}
+
+.order-table-product {
+  font-weight: 500;
+  white-space: normal !important;
+}
+
+/* Receiving an order */
+.receive-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 180px 140px 96px;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.receive-product {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.receive-product .name {
+  font-weight: 500;
+}
+
+.receive-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.receive-total {
+  text-align: right;
+}
+
+/* A line received with 0: it does not come in, and says so */
+.receive-out {
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.receive-line.out .receive-product .name {
+  color: var(--text-2);
+}
+
+.receive-cost-hint {
+  padding: 12px 20px 0;
+}
+
+/* The orders' period: the last year, or another one */
+.orders-period {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+/* Suppliers */
+.supplier-row {
+  flex-wrap: wrap;
+}
+
+.supplier-main {
+  flex: 1;
+  min-width: 200px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.supplier-main .name {
+  font-weight: 500;
+}
+
+.supplier-contact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  font-size: 13px;
+}
+
+.supplier-contact a {
+  color: var(--text-2);
+}
+
+.supplier-products {
+  font-size: 13px;
+}
+
+/* Between phone and wide screens the quick actions keep only their icons */
+@media (min-width: 861px) and (max-width: 1280px) {
+  .stock-table .stock-actions .btn-label {
+    display: none;
+  }
+
+  .stock-table .stock-actions .btn {
+    width: 30px;
+    padding: 0;
+  }
+}
+
+@media (max-width: 860px) {
+  .tabs {
+    margin-top: -12px;
+  }
+
+  /* The stock turns into cards, the quick actions a row of four big buttons */
+  .stock-table thead {
+    display: none;
+  }
+
+  .stock-table,
+  .stock-table tbody {
+    display: block;
+  }
+
+  .stock-table tr {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px 12px;
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .stock-table tbody tr:hover {
+    background: none;
+  }
+
+  .stock-table tr.stock-group {
+    display: block;
+    padding: 0;
+  }
+
+  .stock-table .stock-group th {
+    display: block;
+    height: auto;
+    padding: 8px 16px !important;
+    text-align: left;
+  }
+
+  .stock-table td,
+  .stock-table td:first-child,
+  .stock-table td:last-child {
+    display: block;
+    height: auto;
+    padding: 0;
+    border: 0;
+    text-align: left;
+    white-space: normal;
+  }
+
+  .stock-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 2px;
+    font-family: var(--font);
+    font-size: 11px;
+    line-height: 14px;
+    color: var(--text-3);
+  }
+
+  .stock-table .stock-product,
+  .stock-table .stock-actions-cell {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+
+  .stock-table .stock-qty {
+    font-size: 15px;
+  }
+
+  .stock-actions {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .stock-actions .btn {
+    height: 40px;
+    padding: 0 6px;
+  }
+
+  .stock-actions-cell > .btn {
+    width: 100%;
+    height: 40px;
+  }
+
+  /* The movements turn into cards */
+  .movements-table thead {
+    display: none;
+  }
+
+  .movements-table,
+  .movements-table tbody {
+    display: block;
+  }
+
+  .movements-table tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px 12px;
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .movements-table tbody tr:hover {
+    background: none;
+  }
+
+  .movements-table td,
+  .movements-table td:first-child,
+  .movements-table td:last-child {
+    display: block;
+    height: auto;
+    padding: 0;
+    border: 0;
+    text-align: left;
+    white-space: normal;
+  }
+
+  .movements-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 2px;
+    font-family: var(--font);
+    font-size: 11px;
+    line-height: 14px;
+    color: var(--text-3);
+  }
+
+  .movements-table .movement-product {
+    grid-column: 1 / 3;
+    grid-row: 1;
+  }
+
+  .movements-table .movement-quantity {
+    grid-column: 3;
+    grid-row: 1;
+    text-align: right;
+    font-size: 15px;
+  }
+
+  .movements-table .movement-quantity::before {
+    display: none !important;
+  }
+
+  .movements-table .movement-reason {
+    grid-column: 1 / -1;
+    max-width: none;
+  }
+
+  .order-line {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 30px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .order-line > :first-child {
+    grid-column: 1 / -1;
+  }
+
+  .order-line-total {
+    grid-column: 1 / 3;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: baseline;
+    padding-bottom: 0;
+  }
+
+  .order-line-remove {
+    grid-column: 3;
+    grid-row: 2;
+  }
+
+  .receive-line {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .receive-product {
+    grid-column: 1 / -1;
+  }
+
+  .receive-total {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 560px) {
+  .stock-table tr {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* On phones the quick actions take two rows of two, as in the product's card: four in a row
+     leave no room for a word beside its icon */
+  .stock-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .stock-filters > .field {
+    width: 100%;
+  }
+
+  .report-figures {
+    grid-template-columns: 1fr;
+  }
+
+  .count-list .count-row {
+    grid-template-columns: minmax(0, 1fr) 150px;
+  }
+
+  .count-diff {
+    grid-column: 2;
+    align-items: flex-end;
+  }
+
+  .count-diff:empty {
+    display: none;
+  }
+
+  .count-bar {
+    bottom: 8px;
+  }
+
+  .count-bar .btn {
+    flex: 1 1 100%;
+    height: 44px;
+  }
+
+  .order-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'link status'
+      'date total';
+    gap: 4px 12px;
+  }
+
+  .order-row > .order-link {
+    grid-area: link;
+  }
+
+  .order-row > .order-status {
+    grid-area: status;
+    text-align: right;
+  }
+
+  .order-row > .order-date {
+    grid-area: date;
+    text-align: left;
+  }
+
+  .order-row > .order-amount {
+    grid-area: total;
+  }
+
+  .order-actions .btn {
+    flex: 1 1 100%;
+    height: 44px;
+  }
+
+  .order-actions .spacer {
+    display: none;
+  }
+
+  .product-kv,
+  .order-kv {
+    grid-template-columns: 112px 1fr;
+  }
+}
+
 /* ---------- Dialog & drawer ---------- */
 
 .overlay {
@@ -1278,6 +3711,7 @@ a {
   display: flex;
   align-items: center;
   justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 8px;
   padding: 16px 24px;
   border-top: 1px solid var(--line);
@@ -1391,6 +3825,12 @@ a {
   background: var(--negative-soft);
 }
 
+.batch-preview .when {
+  min-width: 200px;
+  text-align: right;
+  white-space: nowrap;
+}
+
 .batch-rows {
   display: flex;
   flex-direction: column;
@@ -1425,6 +3865,8 @@ a {
   bottom: 16px;
   left: 50%;
   transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 32px);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1449,6 +3891,39 @@ a {
     opacity: 0;
     transform: translateY(8px);
   }
+}
+
+/* ---------- Session warning ---------- */
+
+.session-warning {
+  position: fixed;
+  z-index: 60;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px 8px 8px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--accent-line);
+  background: var(--card);
+  box-shadow: var(--shadow-float);
+  font-weight: 500;
+  animation: rise 260ms var(--ease) both;
+}
+
+.session-warning svg {
+  flex: none;
+  color: var(--accent);
+}
+
+/* Toasts move up while the warning sits at the bottom */
+body:has(.session-warning) .toasts {
+  bottom: 80px;
 }
 
 /* ---------- Login ---------- */
@@ -1540,17 +4015,21 @@ a {
     grid-template-columns: 1fr;
   }
 
+  /* Hidden off-canvas, and out of the tab order until the menu opens */
   .sidebar {
     position: fixed;
     z-index: 40;
     width: 272px;
     transform: translateX(-100%);
-    transition: transform 300ms var(--ease);
+    visibility: hidden;
+    transition: transform 300ms var(--ease), visibility 0s linear 300ms;
   }
 
   .shell.nav-open .sidebar {
     transform: none;
+    visibility: visible;
     box-shadow: var(--shadow-float);
+    transition: transform 300ms var(--ease);
   }
 
   .mobile-bar {
@@ -1613,6 +4092,14 @@ a {
     --name-col: 128px;
   }
 
+  .board-axis > :first-child,
+  .board-zone-name,
+  .board-person,
+  .board-empty-zone > span,
+  .board-add-cell {
+    box-shadow: 1px 0 0 var(--line);
+  }
+
   .week-day .counts {
     display: none;
   }
@@ -1637,6 +4124,104 @@ a {
 
   .hide-sm {
     display: none;
+  }
+}
+
+/* Phones */
+@media (max-width: 560px) {
+  .main {
+    padding: 12px 12px 48px;
+  }
+
+  .row-2 {
+    grid-template-columns: 1fr;
+  }
+
+  .stats.stats-3 {
+    grid-template-columns: 1fr;
+  }
+
+  .stat {
+    padding: 14px 16px;
+  }
+
+  .board {
+    --name-col: 104px;
+  }
+
+  .board-inner {
+    min-width: 720px;
+  }
+
+  .board-zone-name,
+  .board-axis-note {
+    padding: 0 10px;
+  }
+
+  .board-person {
+    padding: 0 10px;
+  }
+
+  .board-person .avatar {
+    display: none;
+  }
+
+  .dialog {
+    top: 4vh;
+    max-height: 92vh;
+  }
+
+  .dialog-head {
+    padding: 16px 16px 0;
+  }
+
+  .dialog-body {
+    padding: 16px;
+  }
+
+  .dialog-foot {
+    padding: 12px 16px;
+  }
+
+  .batch-preview .list-row {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+
+  .batch-preview .when {
+    min-width: 0;
+    flex-basis: 100%;
+    text-align: left;
+  }
+
+  .table th,
+  .table td {
+    padding: 0 12px;
+  }
+
+  .card-head,
+  .card-body {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .list-row {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .hide-xs {
+    display: none;
+  }
+
+  /* Row actions keep their icon and accessible name, and drop the visible label */
+  .btn-compact .btn-label {
+    display: none;
+  }
+
+  .btn-compact.btn-sm {
+    width: 30px;
+    padding: 0;
   }
 }
 

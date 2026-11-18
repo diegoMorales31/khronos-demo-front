@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 
@@ -11,6 +12,13 @@ export default defineConfig(({ mode }) => {
       proxy: {
         '/api': { target: env.KHRONOS_API_URL || 'http://localhost:8080', changeOrigin: true },
       },
+    },
+    test: {
+      environment: 'jsdom',
+      include: ['src/**/*.test.{ts,tsx}'],
+      restoreMocks: true,
+      // Tests leave CSS out, except the stylesheet, which a test checks for what would widen a phone's page
+      css: { include: [/app\.css/] },
     },
   }
 })

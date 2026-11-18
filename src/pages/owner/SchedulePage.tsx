@@ -5,10 +5,12 @@ import type { KEvent, Shift } from '../../api/types'
 import { useMe } from '../../auth/AuthContext'
 import { Board } from '../../components/Board'
 import { EventDrawer, EventFormDialog } from '../../components/EventDialogs'
+import { NowCard } from '../../components/NowCard'
 import { CopyWeekDialog, ShiftBatchDialog, ShiftEditDialog, type ShiftDraft } from '../../components/ShiftDialogs'
 import { Button, Empty, ErrorNote, Loading, PageHead } from '../../components/ui'
+import { useFmt, useT } from '../../lib/i18n'
 import { useAssignments, useEvents, useShifts, useStaff, useZones } from '../../lib/queries'
-import { addDays, eventDate, fmt, minutes, today, weekDays } from '../../lib/time'
+import { addDays, endsNextDay, eventDate, shiftMinutes, venueTimeZone, weekDays, zonedToday } from '../../lib/time'
 import { useVenue } from '../../lib/VenueContext'
 
 type Modal =
@@ -20,28 +22,50 @@ type Modal =
   | null
 
 export default function SchedulePage() {
+  const t = useT()
+  const fmt = useFmt()
   const me = useMe()
   const { venue } = useVenue()
-  const [date, setDate] = useState(today())
+  // Today is the venue's, which can differ from the device's around midnight
+  const timeZone = venueTimeZone(venue)
+  const day = zonedToday(timeZone)
+  const [date, setDate] = useState(day)
   const [eventId, setEventId] = useState<number | null>(null)
   const [modal, setModal] = useState<Modal>(null)
 
+  // Only the week on screen is fetched; shifts include the week before for "Copy last week"
+  const days = weekDays(date)
+  const weekRange = { from: days[0], to: days[6] }
   const zones = useZones(venue?.id)
   const staff = useStaff(venue?.id)
-  const shifts = useShifts(me.id, zones.data?.map((z) => z.id))
-  const events = useEvents(venue?.id)
+  const shifts = useShifts(me.id, zones.data?.map((z) => z.id), { from: addDays(days[0], -7), to: days[6] })
+  const events = useEvents(venue?.id, weekRange)
+  const assignments = useAssignments(venue?.id, weekRange)
+  const byEvent = assignments.byEvent
 
-  const days = weekDays(date)
   const dayShifts = useMemo(() => (shifts.data ?? []).filter((s) => s.date === date), [shifts.data, date])
+  // Night shifts of the day before still run in the small hours of this one; the week before is fetched too
+  const previousNight = useMemo(() => {
+    const yesterday = addDays(date, -1)
+    return (shifts.data ?? []).filter((s) => s.date === yesterday && endsNextDay(s.startTime, s.endTime))
+  }, [shifts.data, date])
   const dayEvents = useMemo(() => (events.data ?? []).filter((e) => eventDate(e.dateTime) === date), [events.data, date])
-  const { byEvent } = useAssignments(dayEvents)
 
   const selectedEvent = (events.data ?? []).find((e) => e.id === eventId) ?? null
+  // Moving to another day or week closes the event panel, which belongs to the day left behind
+  const goTo = (day: string) => {
+    setDate(day)
+    setEventId(null)
+  }
   const loading = zones.isLoading || staff.isLoading || shifts.isLoading || events.isLoading
-  const error = zones.error ?? staff.error ?? shifts.error ?? events.error
+  // While another week loads, shifts.data and events.data still hold the previous range, so
+  // nothing is counted or drawn from them and what is built on them waits
+  const stale = shifts.isPlaceholderData || events.isPlaceholderData
+  const error = zones.error ?? staff.error ?? shifts.error ?? events.error ?? assignments.error
 
   const people = new Set(dayShifts.map((s) => s.workerId)).size
-  const hours = dayShifts.reduce((sum, s) => sum + (minutes(s.endTime) - minutes(s.startTime)), 0) / 60
+  // Hours of the shifts that start this day, night shifts counted whole
+  const hours = dayShifts.reduce((sum, s) => sum + shiftMinutes(s), 0) / 60
   const unstaffed = dayEvents.filter((e) => (byEvent.get(e.id)?.length ?? 0) === 0).length
 
   const countOn = (d: string) => ({
@@ -52,7 +76,7 @@ export default function SchedulePage() {
   if (loading) {
     return (
       <div className="page">
-        <PageHead title="Schedule" />
+        <PageHead title={t.schedule.title} />
         <Loading rows={5} />
       </div>
     )
@@ -61,7 +85,7 @@ export default function SchedulePage() {
   if (error) {
     return (
       <div className="page">
-        <PageHead title="Schedule" />
+        <PageHead title={t.schedule.title} />
         <ErrorNote error={error} />
       </div>
     )
@@ -69,22 +93,28 @@ export default function SchedulePage() {
 
   const zoneList = zones.data ?? []
   const staffList = staff.data ?? []
+  // A figure of the week that is still loading
+  const pending = (
+    <span className="figure muted" aria-busy="true">
+      —
+    </span>
+  )
 
   if (zoneList.length === 0) {
     return (
       <div className="page">
-        <PageHead title="Schedule" />
+        <PageHead title={t.schedule.title} />
         <div className="card">
           <Empty
             icon={MapIcon}
-            title="Start by adding the zones of your venue"
+            title={t.schedule.noZonesTitle}
             action={
               <Link to="/venue" className="btn btn-primary">
-                Set up zones
+                {t.schedule.setUpZones}
               </Link>
             }
           >
-            Shifts and events happen in a zone, like Terrace, Kitchen or Main hall. Add at least one to start scheduling.
+            {t.schedule.noZonesBody}
           </Empty>
         </div>
       </div>
@@ -93,81 +123,101 @@ export default function SchedulePage() {
 
   return (
     <div className="page">
-      <PageHead title={fmt.relative(date)} sub={date === today() ? fmt.long(date) : fmt.month(date)}>
-        <Button icon={Copy} onClick={() => setModal({ kind: 'copy-week' })}>
-          Copy last week
+      <PageHead title={fmt.relative(date, day)} sub={date === day ? fmt.long(date) : fmt.month(date)}>
+        <Button icon={Copy} onClick={() => setModal({ kind: 'copy-week' })} disabled={stale}>
+          {t.schedule.copyLastWeek}
         </Button>
         <Button icon={CalendarPlus} onClick={() => setModal({ kind: 'new-event' })}>
-          New event
+          {t.schedule.newEvent}
         </Button>
         <Button variant="primary" icon={Plus} onClick={() => setModal({ kind: 'add-shifts' })}>
-          Add shifts
+          {t.schedule.addShifts}
         </Button>
       </PageHead>
 
+      {venue && <NowCard venueId={venue.id} staff={staffList} timeZone={timeZone} />}
+
       <div className="week">
-        <Button variant="ghost" iconOnly icon={ChevronLeft} aria-label="Previous week" onClick={() => setDate(addDays(date, -7))} />
+        <Button variant="ghost" iconOnly icon={ChevronLeft} aria-label={t.common.previousWeek} onClick={() => goTo(addDays(date, -7))} />
         <div className="week-days">
           {days.map((d) => {
             const c = countOn(d)
             return (
               <button
                 key={d}
-                className={d === today() ? 'week-day is-today' : 'week-day'}
+                className={d === day ? 'week-day is-today' : 'week-day'}
                 aria-pressed={d === date}
-                onClick={() => {
-                  setDate(d)
-                  setEventId(null)
-                }}
+                onClick={() => goTo(d)}
               >
                 <span className="wd">
                   {fmt.weekday(d)}
-                  {c.events > 0 && <span className="dot accent" title={`${c.events} events`} />}
+                  {!stale && c.events > 0 && <span className="dot accent" title={t.schedule.dayEvents(c.events)} />}
                 </span>
                 <span className="dn">{fmt.dayNumber(d)}</span>
-                <span className="counts">{c.shifts ? `${c.shifts} shifts` : 'No shifts'}</span>
+                <span className="counts">{stale ? '…' : t.schedule.dayShifts(c.shifts)}</span>
               </button>
             )
           })}
         </div>
-        <Button variant="ghost" iconOnly icon={ChevronRight} aria-label="Next week" onClick={() => setDate(addDays(date, 7))} />
-        {!days.includes(today()) && (
-          <Button size="sm" onClick={() => setDate(today())}>
-            Today
+        <Button variant="ghost" iconOnly icon={ChevronRight} aria-label={t.common.nextWeek} onClick={() => goTo(addDays(date, 7))} />
+        {!days.includes(day) && (
+          <Button size="sm" onClick={() => goTo(day)}>
+            {t.common.today}
           </Button>
         )}
       </div>
 
       <div className="stats">
         <div className="card stat">
-          <span className="label">People on shift</span>
-          <span className="figure">{people}</span>
-          <span className="meta">of {staffList.filter((s) => s.isActive).length} active on the team</span>
+          <span className="label">{t.schedule.peopleOnShift}</span>
+          {stale ? pending : <span className="figure">{people}</span>}
+          <span className="meta">{t.schedule.ofActive(staffList.filter((s) => s.isActive).length)}</span>
         </div>
         <div className="card stat">
-          <span className="label">Hours scheduled</span>
-          <span className="figure">{hours % 1 ? hours.toFixed(1) : hours}</span>
-          <span className="meta">across {dayShifts.length} shifts</span>
+          <span className="label">{t.schedule.hoursScheduled}</span>
+          {stale ? pending : <span className="figure">{fmt.number(hours)}</span>}
+          <span className="meta">{stale ? t.schedule.loadingWeek : t.schedule.acrossShifts(dayShifts.length)}</span>
         </div>
         <div className="card stat">
-          <span className="label">Events</span>
-          <span className="figure">{dayEvents.length}</span>
-          <span className="meta">{dayEvents.reduce((n, e) => n + e.peopleNumber, 0)} guests expected</span>
+          <span className="label">{t.schedule.events}</span>
+          {stale ? pending : <span className="figure">{dayEvents.length}</span>}
+          <span className="meta">
+            {stale ? t.schedule.loadingWeek : t.schedule.guestsExpected(dayEvents.reduce((n, e) => n + e.peopleNumber, 0))}
+          </span>
         </div>
         <div className="card stat">
-          <span className="label">Events with nobody on them</span>
-          <span className={unstaffed ? 'figure accent' : 'figure'}>{unstaffed}</span>
-          <span className="meta">{unstaffed ? 'Pick one on the board to assign people' : 'Every event has someone'}</span>
+          <span className="label">{t.schedule.unstaffed}</span>
+          {assignments.loading || stale ? (
+            <>
+              <span className="figure muted" aria-busy="true">
+                —
+              </span>
+              <span className="meta">{t.schedule.loadingAssignments}</span>
+            </>
+          ) : (
+            <>
+              <span className={unstaffed ? 'figure accent' : 'figure'}>{unstaffed}</span>
+              <span className="meta">{unstaffed ? t.schedule.unstaffedHint : t.schedule.allStaffed}</span>
+            </>
+          )}
         </div>
       </div>
 
-      <div className="card">
+      {stale && (
+        <div className="card card-body">
+          <Loading rows={3} />
+        </div>
+      )}
+      {/* Kept mounted while hidden, so it comes back as it was once the week has loaded */}
+      <div className="card" hidden={stale}>
         <Board
           zones={zoneList}
           people={staffList}
           shifts={dayShifts}
+          previousNight={previousNight}
           events={dayEvents}
           assignments={byEvent}
+          assignmentsLoading={assignments.loading}
           selectedEventId={eventId}
           onEventClick={(e) => setEventId(e.id)}
           onShiftClick={(shift) => setModal({ kind: 'edit-shift', shift })}
@@ -180,6 +230,9 @@ export default function SchedulePage() {
           event={selectedEvent}
           staff={staffList}
           shifts={shifts.data ?? []}
+          assignments={byEvent.get(selectedEvent.id) ?? []}
+          assignmentsLoading={assignments.loading}
+          timeZone={timeZone}
           onClose={() => setEventId(null)}
           onEdit={() => setModal({ kind: 'edit-event', event: selectedEvent })}
           onAddShift={(draft) => setModal({ kind: 'add-shifts', draft })}
@@ -192,6 +245,7 @@ export default function SchedulePage() {
           zones={zoneList}
           anchorDate={modal.draft?.dates?.[0] ?? date}
           draft={modal.draft}
+          timeZone={timeZone}
           onClose={() => setModal(null)}
         />
       )}
@@ -204,12 +258,13 @@ export default function SchedulePage() {
           staff={staffList}
           zones={zoneList}
           targetWeekDate={date}
+          timeZone={timeZone}
           onClose={() => setModal(null)}
         />
       )}
-      {modal?.kind === 'new-event' && <EventFormDialog zones={zoneList} defaultDate={date} onClose={() => setModal(null)} />}
+      {modal?.kind === 'new-event' && <EventFormDialog zones={zoneList} defaultDate={date} timeZone={timeZone} onClose={() => setModal(null)} />}
       {modal?.kind === 'edit-event' && (
-        <EventFormDialog zones={zoneList} event={modal.event} defaultDate={date} onClose={() => setModal(null)} />
+        <EventFormDialog zones={zoneList} event={modal.event} defaultDate={date} timeZone={timeZone} onClose={() => setModal(null)} />
       )}
     </div>
   )
