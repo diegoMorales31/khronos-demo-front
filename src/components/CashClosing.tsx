@@ -410,30 +410,57 @@ export function ClosedClosing({
             )}
           </p>
         )}
-        <dl className="kv cash-values">
-          {([...SALES, ...TILL] as const).map((k) => (
-            <div key={k} className="kv-row">
-              <dt>{t.cash[k]}</dt>
-              <dd className="mono">{value(closing[k])}</dd>
+        {/* The same groups as the form, each a block of label and amount lines aligned on the right */}
+        <section className="cash-block" aria-labelledby="closed-sales">
+          <h3 id="closed-sales" className="cash-block-title">
+            {t.cash.sales}
+          </h3>
+          <dl className="cash-lines">
+            {SALES.map((k) => (
+              <div key={k} className="cash-line">
+                <dt>{t.cash[k]}</dt>
+                <dd className="mono">{value(closing[k])}</dd>
+              </div>
+            ))}
+            {/* Kept apart from the sales above: tips are not sales */}
+            <div className="cash-line aside">
+              <dt>
+                {t.cash.tips}
+                <span className="cash-figure-hint">{t.cash.tipsAside}</span>
+              </dt>
+              <dd className="mono">{value(closing.tips)}</dd>
             </div>
-          ))}
-          <div className="kv-row">
-            <dt>{t.cash.tips}</dt>
-            <dd className="mono">{value(closing.tips)}</dd>
-          </div>
-          {closing.notes && (
-            <div className="kv-row">
-              <dt>{t.cash.notes}</dt>
-              <dd>{closing.notes}</dd>
-            </div>
-          )}
-          {closing.differenceReason && (
-            <div className="kv-row">
-              <dt>{t.cash.reason}</dt>
-              <dd>«{closing.differenceReason}»</dd>
-            </div>
-          )}
-        </dl>
+          </dl>
+        </section>
+        <section className="cash-block" aria-labelledby="closed-till">
+          <h3 id="closed-till" className="cash-block-title">
+            {t.cash.till}
+          </h3>
+          <dl className="cash-lines">
+            {TILL.map((k) => (
+              <div key={k} className="cash-line">
+                <dt>{t.cash[k]}</dt>
+                <dd className="mono">{value(closing[k])}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+        {(closing.notes || closing.differenceReason) && (
+          <dl className="cash-texts">
+            {closing.differenceReason && (
+              <div className="cash-text">
+                <dt>{t.cash.reason}</dt>
+                <dd>«{closing.differenceReason}»</dd>
+              </div>
+            )}
+            {closing.notes && (
+              <div className="cash-text">
+                <dt>{t.cash.notes}</dt>
+                <dd>{closing.notes}</dd>
+              </div>
+            )}
+          </dl>
+        )}
       </div>
       <div className="cash-side">
         <CashFiguresPanel

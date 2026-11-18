@@ -2484,16 +2484,78 @@ a {
   margin-left: auto;
 }
 
-.kv.cash-values {
-  grid-template-columns: minmax(0, 1fr) auto;
+/* A closed day: the form's groups as blocks of label and amount, amounts lined up on the right */
+.cash-block-title {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
 }
 
-.cash-values .kv-row {
-  display: contents;
+.cash-lines {
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
 }
 
-.cash-values dd.mono {
+.cash-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.cash-line:last-child {
+  border-bottom: 0;
+}
+
+.cash-line dt {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  color: var(--text-2);
+}
+
+.cash-line dd {
+  margin: 0;
+  font-size: 15px;
   text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Tips sit under the sales, set apart because they are not sales */
+.cash-line.aside {
+  background: var(--raised);
+}
+
+.cash-line.aside dd {
+  color: var(--text-2);
+}
+
+.cash-texts {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.cash-text dt {
+  margin-bottom: 4px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.cash-text dd {
+  margin: 0;
+  color: var(--text-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .cash-list-filters {

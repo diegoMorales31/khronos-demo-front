@@ -735,6 +735,7 @@ export const en: Messages = {
     countedCashHint: 'Everything in the till at closing, float included',
     tips: 'Tips',
     tipsHint: 'Optional. Not counted as sales',
+    tipsAside: 'Not counted as sales',
     notes: 'Notes',
     notesHint: 'Optional, up to 500 characters',
     amountError: 'Enter an amount, like 1,234.50',
