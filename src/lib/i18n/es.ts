@@ -763,6 +763,7 @@ export const es = {
     countedCashHint: 'Todo lo que hay en la caja al cerrar, fondo incluido',
     tips: 'Propinas',
     tipsHint: 'Opcional. No cuentan como ventas',
+    tipsAside: 'No cuentan como ventas',
     notes: 'Notas',
     notesHint: 'Opcional, hasta 500 caracteres',
     amountError: 'Escribe un importe, como 1.234,50',

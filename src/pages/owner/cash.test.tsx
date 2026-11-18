@@ -466,6 +466,26 @@ describe('a closed day', () => {
     expect(field('Ventas en efectivo').value).toBe('1.234,50')
   })
 
+  it('groups what was entered as the form does: sales with the tips apart, then the cash in the till', async () => {
+    cashServer({ ...closed, tips: 12 })
+    renderApp(`/cash?date=${DAY}`)
+    const sales = await screen.findByRole('region', { name: 'Ventas' })
+    const till = screen.getByRole('region', { name: 'Efectivo en caja' })
+    const lines = (region: HTMLElement) =>
+      [...region.querySelectorAll('.cash-line')].map((l) => [l.querySelector('dt')!.firstChild!.textContent, l.querySelector('dd')!.textContent!.replace(/\s/g, ' ')])
+    expect(lines(sales)).toEqual([
+      ['Ventas en efectivo', '1.234,50 €'],
+      ['Ventas con tarjeta', '200,50 €'],
+      ['Otros medios', '0,00 €'],
+      ['Propinas', '12,00 €'],
+    ])
+    expect(lines(till)).toEqual([
+      ['Fondo de caja inicial', '100,00 €'],
+      ['Retiradas de efectivo', '0,00 €'],
+      ['Efectivo contado', '1.280,50 €'],
+    ])
+  })
+
   it('shows its history, with who did what and why', async () => {
     cashServer(closed)
     renderApp(`/cash?date=${DAY}`)
