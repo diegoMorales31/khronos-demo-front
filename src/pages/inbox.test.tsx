@@ -86,6 +86,30 @@ describe('the in-app notifications', () => {
     await vi.waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.path === '/notifications/read-all')).toBe(true))
   })
 
+  it('shows the unread count on the app icon, and clears it once everything is read', async () => {
+    const setAppBadge = vi.fn(async () => {})
+    const clearAppBadge = vi.fn(async () => {})
+    Object.assign(navigator, { setAppBadge, clearAppBadge })
+    let unread = 2
+    workerApi((call) => {
+      if (call.path === '/notifications/unread-count') return json(200, { count: unread })
+      if (call.method === 'POST' && call.path === '/notifications/read-all') {
+        unread = 0
+        return noContent()
+      }
+    })
+    try {
+      renderApp('/notifications')
+      await vi.waitFor(() => expect(setAppBadge).toHaveBeenCalledWith(2))
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Marcar todo como leído' }))
+      await vi.waitFor(() => expect(clearAppBadge).toHaveBeenCalled())
+    } finally {
+      delete (navigator as { setAppBadge?: unknown }).setAppBadge
+      delete (navigator as { clearAppBadge?: unknown }).clearAppBadge
+    }
+  })
+
   it('loads older notices on demand', async () => {
     const calls = workerApi((call) => {
       if (call.path === '/notifications') return json(200, { items: notices.slice(0, 2), unreadCount: 2, hasMore: true })

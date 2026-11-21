@@ -20,6 +20,7 @@ import {
 } from 'lucide-react'
 import { useAuth, useMe } from '../auth/AuthContext'
 import type { PlanFeature } from '../api/types'
+import { showAppBadge } from '../lib/badge'
 import { useT, type Messages } from '../lib/i18n'
 import { planIncludes, planOf } from '../lib/plan'
 import { forgetPushDevice, syncPush } from '../lib/push'
@@ -65,12 +66,19 @@ export function Layout({ venuePicker }: { venuePicker?: ReactNode }) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   // Only workers get notifications today
-  const unread = useUnreadCount(me.role === 'WORKER').data ?? 0
+  const unreadCount = useUnreadCount(me.role === 'WORKER').data
+  const unread = unreadCount ?? 0
   const sidebarId = useId()
   const sidebarRef = useRef<HTMLElement>(null)
   const menuButtonRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => setOpen(false), [location.pathname])
+
+  // The app's icon shows the same count as the menu: reading notices here brings it down, and a push
+  // while the app is closed puts it up (src/sw.ts). Nothing is shown until the count has loaded
+  useEffect(() => {
+    if (unreadCount !== undefined) void showAppBadge(unreadCount)
+  }, [unreadCount])
 
   // Each sign-in and app start puts this device back on the worker's list, if they turned notifications on here
   useEffect(() => {
