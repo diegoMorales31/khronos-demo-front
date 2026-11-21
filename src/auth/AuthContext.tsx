@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import { useNavigate } from 'react-router-dom'
 import { ApiError, setAccessToken, setUnauthorizedHandler } from '../api/client'
 import { api } from '../api/endpoints'
 import type { TokenResponse, User } from '../api/types'
@@ -64,6 +65,17 @@ function toSession(token: TokenResponse): Session {
   return { token: token.accessToken, expiresAt: Date.parse(token.expiresAt), refreshToken: token.refreshToken }
 }
 
+/** Whose session it is: the subject of the access token (the API's user id), or null if it can't be read */
+function sessionUser(session: Session): string | null {
+  try {
+    const payload = session.token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
+    const sub = (JSON.parse(atob(payload)) as { sub?: unknown }).sub
+    return sub == null ? null : String(sub)
+  } catch {
+    return null
+  }
+}
+
 /**
  * Tabs share the stored session, so only one of them swaps the refresh token at a time: the API ends
  * a session whose replaced token comes back later. Where the browser has no Web Locks, tabs go ahead
@@ -86,6 +98,7 @@ export function isDisabledAccount(error: unknown): boolean {
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
   const [user, setUser] = useState<User | null>(null)
   const [ready, setReady] = useState(false)
   const [signedInAt, setSignedInAt] = useState<number | null>(null)
@@ -204,17 +217,43 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [endSession, adoptSession, refresh, loadUser])
 
-  // Signing out in another tab signs out this one; a pair swapped there is picked up here
+  // Someone else signed in in another tab. The browser holds one session, now theirs, so this tab
+  // becomes theirs too: it starts again from their home page, with nothing of the previous person's
+  // left in it, instead of showing one person while acting as another.
+  const switchAccount = useCallback(
+    (next: Session) => {
+      setReady(false)
+      setUser(null)
+      clearDrafts()
+      queryClient.clear()
+      adoptSession(next)
+      navigate('/', { replace: true })
+      void loadUser().finally(() => {
+        setSignedInAt(Date.now())
+        setSignOutReason(null)
+        setReady(true)
+      })
+    },
+    [queryClient, adoptSession, navigate, loadUser],
+  )
+
+  // Signing out in another tab signs out this one; a pair swapped there is picked up here, and a
+  // sign-in there as someone else switches this tab to them
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
       if (event.key !== STORAGE_KEY || !session.current) return
       const stored = readSession()
       if (!stored) endSession(null)
-      else if (stored.refreshToken !== session.current.refreshToken) adoptSession(stored)
+      else if (stored.refreshToken !== session.current.refreshToken) {
+        const mine = sessionUser(session.current)
+        const theirs = sessionUser(stored)
+        if (mine && theirs && mine !== theirs) switchAccount(stored)
+        else adoptSession(stored)
+      }
     }
     window.addEventListener('storage', onStorage)
     return () => window.removeEventListener('storage', onStorage)
-  }, [endSession, adoptSession])
+  }, [endSession, adoptSession, switchAccount])
 
   // Coming back online is a good moment to try the stored session again
   useEffect(() => {
