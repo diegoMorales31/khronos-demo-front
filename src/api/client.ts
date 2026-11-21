@@ -60,25 +60,36 @@ export function parseRetryAfter(value: string | null, now = Date.now()): number 
 }
 
 let accessToken: string | null = null
-let onUnauthorized: ((error: ApiError) => void) | null = null
+let language = 'es'
+
+/** The app's language, sent as Accept-Language so the API words field messages in it */
+export function setRequestLanguage(locale: string) {
+  language = locale
+}
+let onUnauthorized: ((error: ApiError) => Promise<string | null>) | null = null
 
 export function setAccessToken(token: string | null) {
   accessToken = token
 }
 
-/** Called with the error of any 401 on an authenticated call, so the session can end with the right reason */
-export function setUnauthorizedHandler(handler: ((error: ApiError) => void) | null) {
+/**
+ * Called with the error of any 401 on an authenticated call. It answers with a new access token,
+ * and the call is sent once more with it, or with null once it has ended the session with the right reason.
+ */
+export function setUnauthorizedHandler(handler: ((error: ApiError) => Promise<string | null>) | null) {
   onUnauthorized = handler
 }
 
 interface RequestOptions {
-  /** Send without the bearer token, for the login call */
+  /** Send without the bearer token, for the login and refresh calls */
   anonymous?: boolean
+  /** Already sent again after a refresh, so a second 401 is final */
+  retried?: boolean
 }
 
 /** Sends the call with the bearer token and turns any non-2xx answer into an ApiError */
 async function send(method: string, path: string, body: unknown, options: RequestOptions, accept: string): Promise<Response> {
-  const headers: Record<string, string> = { Accept: accept }
+  const headers: Record<string, string> = { Accept: accept, 'Accept-Language': language }
   const auth = options.anonymous ? null : accessToken
   if (auth) headers.Authorization = `Bearer ${auth}`
   if (body !== undefined) headers['Content-Type'] = 'application/json'
@@ -105,8 +116,12 @@ async function send(method: string, path: string, body: unknown, options: Reques
       kind: res.status === 429 ? 'rate-limited' : !fromApi && res.status >= 500 ? 'server' : 'api',
       retryAfter: parseRetryAfter(res.headers.get('Retry-After')),
     })
-    // A 401 on an authenticated call means the token expired, was revoked or the account was disabled
-    if (res.status === 401 && auth) onUnauthorized?.(error)
+    // A 401 on an authenticated call means the token expired, was revoked or the account was disabled.
+    // The session gets a new token if it can, and the call goes again with it
+    if (res.status === 401 && auth && onUnauthorized && !options.retried) {
+      const fresh = await onUnauthorized(error)
+      if (fresh) return send(method, path, body, { ...options, retried: true }, accept)
+    }
     throw error
   }
   return res

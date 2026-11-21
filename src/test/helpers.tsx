@@ -58,7 +58,10 @@ export function wrap(node: ReactNode) {
 
 /** The whole app at `path`, signed in as `user` (whose /users/me the route must answer) */
 export function renderApp(path = '/') {
-  sessionStorage.setItem('khronos.session', JSON.stringify({ token: 'test-token', expiresAt: Date.now() + 30 * 60_000 }))
+  localStorage.setItem(
+    'khronos.session',
+    JSON.stringify({ token: 'test-token', expiresAt: Date.now() + 30 * 60_000, refreshToken: 'test-refresh' }),
+  )
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>

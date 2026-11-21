@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
@@ -38,8 +38,18 @@ function renderApp() {
 }
 
 function storeSession(minutesLeft = 30) {
-  sessionStorage.setItem('khronos.session', JSON.stringify({ token: 'stored-token', expiresAt: Date.now() + minutesLeft * 60_000 }))
+  localStorage.setItem(
+    'khronos.session',
+    JSON.stringify({ token: 'stored-token', expiresAt: Date.now() + minutesLeft * 60_000, refreshToken: 'stored-refresh' }),
+  )
 }
+
+const stored = () => JSON.parse(localStorage.getItem('khronos.session') ?? 'null')
+
+const tokenPair = (access: string, refresh: string) =>
+  json(200, { accessToken: access, tokenType: 'Bearer', expiresAt: new Date(Date.now() + 3600_000).toISOString(), expiresIn: 3600, refreshToken: refresh })
+
+const bearer = (init?: RequestInit) => (init?.headers as Record<string, string> | undefined)?.Authorization
 
 const admin = { id: 1, username: 'admin', firstName: 'Ana', lastName: 'Gil', phoneNumber: null, email: 'a@b.es', role: 'PLATFORM_ADMIN' }
 
@@ -48,8 +58,6 @@ function signIn() {
   fireEvent.change(screen.getByLabelText('Contraseña'), { target: { value: 'secret123' } })
   fireEvent.click(screen.getByRole('button', { name: 'Entrar' }))
 }
-
-beforeEach(() => sessionStorage.clear())
 
 afterEach(() => {
   cleanup()
@@ -65,7 +73,7 @@ describe('stored session', () => {
     renderApp()
     expect(await screen.findByText('No se puede conectar con Khronos')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Reintentar' })).toBeTruthy()
-    expect(sessionStorage.getItem('khronos.session')).not.toBeNull()
+    expect(stored()).not.toBeNull()
   })
 
   it('does not call a 5xx an expired session', async () => {
@@ -76,19 +84,25 @@ describe('stored session', () => {
     expect(screen.queryByText(/Tu sesión ha terminado/)).toBeNull()
   })
 
-  it('explains a sign-out caused by a disabled account', async () => {
+  it('explains a sign-out caused by a disabled account, without trying to refresh', async () => {
     storeSession()
-    mockFetch(() => json(401, { status: 401, message: 'This account is disabled' }))
+    const paths: string[] = []
+    mockFetch((path) => {
+      paths.push(path)
+      return json(401, { status: 401, message: 'This account is disabled' })
+    })
     renderApp()
     expect(await screen.findByText(/tu cuenta está desactivada/)).toBeTruthy()
-    expect(sessionStorage.getItem('khronos.session')).toBeNull()
+    expect(stored()).toBeNull()
+    expect(paths).not.toContain('/auth/refresh')
   })
 
-  it('says the session ended for any other 401', async () => {
+  it('says the session ended when the API refuses the refresh token too', async () => {
     storeSession()
-    mockFetch(() => json(401, { status: 401, message: 'Your session has expired or is no longer valid. Sign in again' }))
+    mockFetch(() => json(401, { status: 401, message: 'Your session has expired or is no longer valid. Sign in again', code: 'SESSION_EXPIRED' }))
     renderApp()
     expect(await screen.findByText(/Tu sesión ha terminado/)).toBeTruthy()
+    expect(stored()).toBeNull()
   })
 
   it('reads a disabled account from the error code, whatever the message says', async () => {
@@ -168,59 +182,84 @@ describe('login', () => {
   })
 })
 
-describe('session warning', () => {
-  it('warns five minutes before the end and renews the token without leaving the screen', async () => {
-    storeSession(4)
-    const renewedUntil = new Date(Date.now() + 60 * 60_000).toISOString()
-    const calls: string[] = []
+describe('staying signed in', () => {
+  it('swaps the refresh token on a 401 and repeats the call with the new token', async () => {
+    storeSession()
+    const refreshCalls: unknown[] = []
     mockFetch((path, init) => {
-      calls.push(`${init?.method ?? 'GET'} ${path}`)
-      if (path === '/users/me') return json(200, admin)
-      if (path === '/auth/login') {
-        return json(200, { accessToken: 'fresh-token', tokenType: 'Bearer', expiresAt: renewedUntil, expiresIn: 3600 })
+      if (path === '/auth/refresh') {
+        refreshCalls.push(JSON.parse(String(init?.body)))
+        return tokenPair('fresh-token', 'fresh-refresh')
       }
+      if (bearer(init) !== 'Bearer fresh-token') return json(401, { status: 401, message: 'expired', code: 'SESSION_EXPIRED' })
+      if (path === '/users/me') return json(200, admin)
       return json(200, [])
     })
     renderApp()
 
-    expect(await screen.findByText(/Tu sesión caduca a las/)).toBeTruthy()
-    expect(screen.getByRole('heading', { name: 'Propietarios y locales' })).toBeTruthy()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Seguir conectado' }))
-    fireEvent.change(await screen.findByLabelText('Contraseña'), { target: { value: 'admin1234' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Seguir' }))
-
-    expect(await screen.findByText(/Sesión renovada hasta las/)).toBeTruthy()
-    expect(screen.queryByText(/Tu sesión caduca a las/)).toBeNull()
-    expect(screen.getByRole('heading', { name: 'Propietarios y locales' })).toBeTruthy()
-    expect(JSON.parse(sessionStorage.getItem('khronos.session')!).token).toBe('fresh-token')
-    expect(calls).toContain('POST /auth/login')
+    expect(await screen.findByRole('heading', { name: 'Propietarios y locales' })).toBeTruthy()
+    // Every call that got a 401 waited for the same swap
+    expect(refreshCalls).toEqual([{ refreshToken: 'stored-refresh' }])
+    expect(stored()).toMatchObject({ token: 'fresh-token', refreshToken: 'fresh-refresh' })
   })
 
-  async function renewWith(loginAnswer: () => Response) {
-    storeSession(4)
-    mockFetch((path) => (path === '/users/me' ? json(200, admin) : path === '/auth/login' ? loginAnswer() : json(200, [])))
+  it('opens the app signed in even when the stored access token ran out long ago', async () => {
+    storeSession(-24 * 60)
+    mockFetch((path, init) => {
+      if (path === '/auth/refresh') return tokenPair('fresh-token', 'fresh-refresh')
+      if (bearer(init) !== 'Bearer fresh-token') return json(401, { status: 401, message: 'expired', code: 'SESSION_EXPIRED' })
+      return path === '/users/me' ? json(200, admin) : json(200, [])
+    })
     renderApp()
-    fireEvent.click(await screen.findByRole('button', { name: 'Seguir conectado' }))
-    fireEvent.change(await screen.findByLabelText('Contraseña'), { target: { value: 'admin1234' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Seguir' }))
-  }
-
-  it('says the password is wrong for a plain 401', async () => {
-    await renewWith(() => json(401, { status: 401, message: 'Invalid username or password', code: 'INVALID_CREDENTIALS' }))
-    expect(await screen.findByText('Contraseña incorrecta.')).toBeTruthy()
-    expect(sessionStorage.getItem('khronos.session')).not.toBeNull()
+    expect(await screen.findByRole('heading', { name: 'Propietarios y locales' })).toBeTruthy()
   })
 
-  it('signs out with the reason when the account was disabled meanwhile', async () => {
-    await renewWith(() => json(401, { status: 401, message: 'This account is disabled', code: 'ACCOUNT_DISABLED' }))
+  it('signs out with the reason when the refresh finds the account disabled', async () => {
+    storeSession()
+    mockFetch((path) =>
+      path === '/auth/refresh'
+        ? json(401, { status: 401, message: 'This account is disabled', code: 'ACCOUNT_DISABLED' })
+        : json(401, { status: 401, message: 'expired', code: 'SESSION_EXPIRED' }),
+    )
+    renderApp()
     expect(await screen.findByText(/Se ha cerrado tu sesión porque tu cuenta está desactivada/)).toBeTruthy()
-    expect(screen.queryByText('Contraseña incorrecta.')).toBeNull()
-    expect(sessionStorage.getItem('khronos.session')).toBeNull()
   })
 
-  it('asks to wait after too many attempts', async () => {
-    await renewWith(() => json(429, { status: 429, message: 'Too many login attempts' }, { 'Retry-After': '30' }))
-    expect(await screen.findByText('Demasiados intentos. Espera 30 segundos y vuelve a probar.')).toBeTruthy()
+  it('keeps the session when the refresh cannot reach the server', async () => {
+    storeSession()
+    mockFetch((path) => {
+      if (path === '/auth/refresh') throw new TypeError('Failed to fetch')
+      return json(401, { status: 401, message: 'expired', code: 'SESSION_EXPIRED' })
+    })
+    renderApp()
+    expect(await screen.findByText('No se puede conectar con Khronos')).toBeTruthy()
+    expect(stored()).toMatchObject({ refreshToken: 'stored-refresh' })
+  })
+
+  it('keeps the session in localStorage after signing in, refresh token included', async () => {
+    mockFetch((path) => {
+      if (path === '/auth/login') return tokenPair('new-token', 'new-refresh')
+      return path === '/users/me' ? json(200, admin) : json(200, [])
+    })
+    renderApp()
+    signIn()
+    expect(await screen.findByRole('heading', { name: 'Propietarios y locales' })).toBeTruthy()
+    expect(stored()).toMatchObject({ token: 'new-token', refreshToken: 'new-refresh' })
+  })
+
+  it('tells the API to end the session on sign-out', async () => {
+    storeSession()
+    const calls: { path: string; body: unknown }[] = []
+    mockFetch((path, init) => {
+      calls.push({ path, body: init?.body ? JSON.parse(String(init.body)) : undefined })
+      if (path === '/auth/logout') return new Response(null, { status: 204 })
+      return path === '/users/me' ? json(200, admin) : json(200, [])
+    })
+    renderApp()
+    fireEvent.click(await screen.findByRole('button', { name: 'Cerrar sesión' }))
+
+    expect(await screen.findByRole('button', { name: 'Entrar' })).toBeTruthy()
+    expect(calls).toContainEqual({ path: '/auth/logout', body: { refreshToken: 'stored-refresh' } })
+    expect(stored()).toBeNull()
   })
 })

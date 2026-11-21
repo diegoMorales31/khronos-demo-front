@@ -2,11 +2,13 @@ import { Navigate, Route, Routes } from 'react-router-dom'
 import { Building2 } from 'lucide-react'
 import { useAuth, useMe } from './auth/AuthContext'
 import { Layout, VenuePicker } from './components/Layout'
-import { ConnectionLost, SessionWarning } from './components/Session'
+import { ConnectionLost } from './components/Session'
 import { Empty, ErrorNote, Loading } from './components/ui'
 import { useT } from './lib/i18n'
+import { useHasFeature } from './lib/plan'
 import { VenueProvider, useVenue } from './lib/VenueContext'
 import Login from './pages/Login'
+import Notifications from './pages/Notifications'
 import Account from './pages/Account'
 import SummaryPage from './pages/owner/SummaryPage'
 import SchedulePage from './pages/owner/SchedulePage'
@@ -27,17 +29,12 @@ export default function App() {
   if (!ready) return null
   // A stored session that could not be checked is kept, so the person can retry
   if (!user) return bootError ? <ConnectionLost /> : <Login />
-  return (
-    <>
-      {user.role === 'OWNER' ? (
-        <VenueProvider>
-          <OwnerApp />
-        </VenueProvider>
-      ) : (
-        <SimpleApp />
-      )}
-      <SessionWarning />
-    </>
+  return user.role === 'OWNER' ? (
+    <VenueProvider>
+      <OwnerApp />
+    </VenueProvider>
+  ) : (
+    <SimpleApp />
   )
 }
 
@@ -57,24 +54,33 @@ function OwnerApp() {
             ) : !venue ? (
               <NoVenue />
             ) : (
-              <Routes key={venue.id}>
-                {/* The owner starts on the summary; the schedule has its own address */}
-                <Route index element={<SummaryPage />} />
-                <Route path="schedule" element={<SchedulePage />} />
-                <Route path="hours" element={<HoursPage />} />
-                <Route path="cash" element={<CashPage />} />
-                <Route path="expenses" element={<ExpensesPage />} />
-                <Route path="inventory/*" element={<InventoryPage />} />
-                <Route path="events" element={<EventsPage />} />
-                <Route path="team" element={<TeamPage />} />
-                <Route path="team/:workerId" element={<PersonPage />} />
-                <Route path="venue" element={<VenuePage />} />
-                <Route path="*" element={<Navigate to="/" replace />} />
-              </Routes>
+              <OwnerRoutes key={venue.id} />
             )
           }
         />
       </Route>
+    </Routes>
+  )
+}
+
+/** Only the pages of the owner's plan exist; an address of any other goes back to the start */
+function OwnerRoutes() {
+  const hasCash = useHasFeature('CASH')
+  const hasInventory = useHasFeature('INVENTORY')
+  return (
+    <Routes>
+      {/* The owner starts on the summary when the plan has it, else on the schedule, which has its own address */}
+      <Route index element={hasCash ? <SummaryPage /> : <Navigate to="/schedule" replace />} />
+      <Route path="schedule" element={<SchedulePage />} />
+      <Route path="hours" element={<HoursPage />} />
+      {hasCash && <Route path="cash" element={<CashPage />} />}
+      {hasCash && <Route path="expenses" element={<ExpensesPage />} />}
+      {hasInventory && <Route path="inventory/*" element={<InventoryPage />} />}
+      <Route path="events" element={<EventsPage />} />
+      <Route path="team" element={<TeamPage />} />
+      <Route path="team/:workerId" element={<PersonPage />} />
+      <Route path="venue" element={<VenuePage />} />
+      <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   )
 }
@@ -99,6 +105,7 @@ function SimpleApp() {
       <Route element={<Layout />}>
         <Route index element={me.role === 'WORKER' ? <MySchedule /> : <AdminPage />} />
         {me.role === 'WORKER' && <Route path="hours" element={<MyHours />} />}
+        {me.role === 'WORKER' && <Route path="notifications" element={<Notifications />} />}
         <Route path="account" element={<Account />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

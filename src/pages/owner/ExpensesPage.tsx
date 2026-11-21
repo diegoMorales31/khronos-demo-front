@@ -13,6 +13,7 @@ import { Button, ConfirmDialog, Empty, ErrorNote, Field, Loading, PageHead, useT
 import { useDownload } from '../../lib/download'
 import { useFmt, useT } from '../../lib/i18n'
 import { sumMoney } from '../../lib/money'
+import { useHasFeature } from '../../lib/plan'
 import { useExpenses, useInvalidate } from '../../lib/queries'
 import { venueTimeZone, zonedToday } from '../../lib/time'
 import { useVenue } from '../../lib/VenueContext'
@@ -21,6 +22,8 @@ type Modal = { kind: 'add' } | { kind: 'edit'; expense: Expense } | { kind: 'del
 
 export default function ExpensesPage() {
   const t = useT()
+  // An expense from a purchase order links to it only while the plan includes the inventory
+  const hasInventory = useHasFeature('INVENTORY')
   const fmt = useFmt()
   const toast = useToast()
   const invalidate = useInvalidate()
@@ -145,7 +148,11 @@ export default function ExpensesPage() {
                     )}
                     {e.purchaseOrderId != null && (
                       <span className="muted cell-sub" id={`expense-order-${e.id}`}>
-                        <Link to={`/inventory/orders/${e.purchaseOrderId}`}>{t.expenses.fromOrder(e.purchaseOrderId)}</Link>
+                        {hasInventory ? (
+                          <Link to={`/inventory/orders/${e.purchaseOrderId}`}>{t.expenses.fromOrder(e.purchaseOrderId)}</Link>
+                        ) : (
+                          t.expenses.fromOrder(e.purchaseOrderId)
+                        )}
                         {` · ${t.expenses.fromOrderLocked}`}
                       </span>
                     )}

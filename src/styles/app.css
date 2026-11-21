@@ -734,6 +734,27 @@ a {
   border-collapse: collapse;
 }
 
+/* Row actions drop their labels when the table's box is narrow, whatever the screen width:
+   a laptop with the sidebar open is as tight here as a tablet */
+:has(> .table) {
+  container: table-box / inline-size;
+}
+
+@container table-box (max-width: 1180px) {
+  .table .btn-compact .btn-label {
+    display: none;
+  }
+
+  .table .btn-compact.btn-sm {
+    width: 30px;
+    padding: 0;
+  }
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
 .table th {
   text-align: left;
   font-size: 12px;
@@ -1701,12 +1722,14 @@ a {
 
 .now-item {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 4px 10px;
   min-height: 44px;
   padding: 4px 6px 4px 10px;
   border-radius: 10px;
   transition: background-color 150ms var(--ease);
+  container-type: inline-size;
 }
 
 .now-item:hover {
@@ -1732,6 +1755,31 @@ a {
   font-size: 12px;
   line-height: 16px;
   color: var(--text-3);
+}
+
+/* The list's columns can be 260px on any screen, so a row sizes itself by its own width:
+   the clock-out button drops its label, and a stale tag moves under the name with the button */
+@container (max-width: 420px) {
+  .now-item .btn-compact .btn-label {
+    display: none;
+  }
+
+  .now-item .btn-compact.btn-sm {
+    width: 30px;
+    padding: 0;
+  }
+
+  .now-item .grow:has(~ .tag) {
+    flex-basis: calc(100% - 32px);
+  }
+
+  .now-item .tag {
+    margin-left: 32px;
+  }
+
+  .now-item .tag + .btn {
+    margin-left: auto;
+  }
 }
 
 /* A person's page */
@@ -2051,6 +2099,94 @@ a {
 
 .alert-title {
   font-weight: 500;
+}
+
+/* In-app notifications: each one is a button that marks it read; unread ones are bolder, with a dot */
+.notice-list {
+  padding: 0;
+}
+
+.alert-item.notice {
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  cursor: pointer;
+}
+
+.notice-list li:last-child .alert-item.notice {
+  border-bottom: 0;
+}
+
+.alert-item.notice:hover {
+  background: var(--raised);
+}
+
+.alert-item.notice:focus-visible {
+  outline: 2px solid var(--accent-line);
+  outline-offset: -2px;
+}
+
+.alert-item.notice .grow {
+  gap: 2px;
+}
+
+.alert-item.notice .secondary {
+  overflow-wrap: anywhere;
+}
+
+.alert-item.notice.unread .alert-title {
+  font-weight: 600;
+}
+
+.alert-item.notice.unread .alert-icon {
+  color: var(--accent);
+}
+
+.notice-meta {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.notice-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+/* The unread count on the menu entry and on the phone's bell */
+.nav-badge {
+  margin-left: auto;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+}
+
+.mobile-bell {
+  position: relative;
+  margin-left: auto;
+}
+
+.mobile-bell .nav-badge {
+  position: absolute;
+  top: 0;
+  right: -2px;
 }
 
 .alert-note {
@@ -3957,7 +4093,7 @@ a {
 
 /* ---------- Session warning ---------- */
 
-.session-warning {
+.floating-banner {
   position: fixed;
   z-index: 60;
   bottom: 16px;
@@ -3978,14 +4114,15 @@ a {
   animation: rise 260ms var(--ease) both;
 }
 
-.session-warning svg {
+.floating-banner svg {
   flex: none;
   color: var(--accent);
 }
 
-/* Toasts move up while the warning sits at the bottom */
-body:has(.session-warning) .toasts {
-  bottom: 80px;
+/* The new-version banner sits at the top, out of the way of the toasts at the bottom */
+.update-banner {
+  top: calc(16px + env(safe-area-inset-top));
+  bottom: auto;
 }
 
 /* ---------- Login ---------- */

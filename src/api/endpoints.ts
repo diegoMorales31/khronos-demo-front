@@ -18,7 +18,10 @@ import type {
   HoursReport,
   InventoryReport,
   KEvent,
+  NoticePage,
   Period,
+  Plan,
+  PlanUsage,
   Product,
   ProductInput,
   PurchaseOrder,
@@ -69,6 +72,9 @@ export const api = {
   auth: {
     login: (username: string, password: string) =>
       request<TokenResponse>('POST', '/auth/login', { username, password }, { anonymous: true }),
+    /** 401 when the session is over (signed out, password changed, unused for too long) or the account is disabled */
+    refresh: (refreshToken: string) => request<TokenResponse>('POST', '/auth/refresh', { refreshToken }, { anonymous: true }),
+    logout: (refreshToken: string) => request<void>('POST', '/auth/logout', { refreshToken }, { anonymous: true }),
   },
   users: {
     me: () => request<User>('GET', '/users/me'),
@@ -76,7 +82,13 @@ export const api = {
     get: (id: number) => request<User>('GET', `/users/${id}`),
     /** The user records of the venue's workers */
     byEstablishment: (establishmentId: number) => request<User[]>('GET', `/users/establishment/${establishmentId}`),
-    create: (input: UserCreate, role: Role) => request<User>('POST', `/users/create?role=${role}`, input),
+    /** plan is for owners only; the API gives them BASIC without it */
+    create: (input: UserCreate, role: Role, plan?: Plan) =>
+      request<User>('POST', `/users/create?role=${role}${plan ? `&plan=${plan}` : ''}`, input),
+    /** An owner's plan, its worker limit and their active workers now (the owner or an admin) */
+    plan: (id: number) => request<PlanUsage>('GET', `/users/${id}/plan`),
+    /** Admins only; refused with 409 WORKER_LIMIT_REACHED when the owner's active workers do not fit */
+    changePlan: (id: number, plan: Plan) => request<PlanUsage>('PUT', `/users/${id}/plan`, { plan }),
     update: (id: number, input: UserUpdate) => request<User>('PUT', `/users/${id}`, input),
     changePassword: (id: number, currentPassword: string, newPassword: string) =>
       request<void>('PUT', `/users/${id}/password`, { currentPassword, newPassword }),
@@ -285,5 +297,20 @@ export const api = {
     cancel: (id: number) => request<PurchaseOrder>('PUT', `/purchase-orders/${id}/cancel`),
     /** ORDERED only; 409 for a cash expense on a day whose till is closed, and then nothing is received */
     receive: (id: number, input: ReceiveOrderInput) => request<PurchaseOrder>('PUT', `/purchase-orders/${id}/receive`, input),
+  },
+  notifications: {
+    list: (before?: number) => request<NoticePage>('GET', `/notifications${before ? `?before=${before}` : ''}`),
+    unreadCount: () => request<{ count: number }>('GET', '/notifications/unread-count'),
+    /** 404 for someone else's */
+    markRead: (id: number) => request<void>('POST', `/notifications/${id}/read`),
+    markAllRead: () => request<void>('POST', '/notifications/read-all'),
+  },
+  push: {
+    /** The server's VAPID key, or null when push is not set up there (204) */
+    publicKey: async () => (await request<{ publicKey: string } | undefined>('GET', '/push-subscriptions/public-key')) ?? null,
+    /** Workers only; the same device again just updates it */
+    subscribe: (subscription: PushSubscriptionJSON) => request<void>('PUT', '/push-subscriptions', subscription),
+    unsubscribe: (endpoint: string) =>
+      request<void>('DELETE', `/push-subscriptions?endpoint=${encodeURIComponent(endpoint)}`),
   },
 }

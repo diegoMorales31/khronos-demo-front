@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { setRequestLanguage } from '../../api/client'
 import { makeFmt, type Fmt } from '../time'
 import { en } from './en'
 import { es, type Messages } from './es'
@@ -45,6 +46,8 @@ const LocaleContext = createContext<LocaleState | null>(null)
 
 export function LocaleProvider({ children, initialLocale }: { children: ReactNode; initialLocale?: Locale }) {
   const [locale, setLocaleState] = useState<Locale>(() => initialLocale ?? readStoredLocale())
+  // Set while rendering, before any child's first request goes out
+  setRequestLanguage(locale)
 
   const setLocale = useCallback((next: Locale) => {
     setLocaleState(next)

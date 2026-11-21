@@ -191,3 +191,58 @@ describe('API messages', () => {
     })
   })
 })
+
+describe('every other API message, in the chosen language', () => {
+  const api = (status: number, message: string) => new ApiError({ status, message })
+
+  it('words fixed messages', () => {
+    expect(errorMessage(api(409, 'Username already in use'), es)).toBe('Ese nombre de usuario ya está en uso.')
+    expect(errorMessage(api(409, 'Username already in use'), en)).toBe('That username is already in use.')
+    expect(errorMessage(api(409, 'Current password is incorrect'), es)).toBe('La contraseña actual no es correcta.')
+    expect(errorMessage(api(500, 'An unexpected error occurred'), es)).toBe('Ha ocurrido un error inesperado. Inténtalo de nuevo.')
+  })
+
+  it('keeps the values a message carries', () => {
+    expect(
+      errorMessage(api(409, 'The worker already has a shift that overlaps with 18:00-02:00 (+1) on 2030-05-10'), es),
+    ).toBe('Esta persona ya tiene un turno que se solapa con 18:00–02:00 (+1) el 10/05/2030.')
+    expect(errorMessage(api(409, 'The worker already has a rate effective from 2026-11-01'), en)).toBe(
+      'This person already has a rate from 01/11/2026.',
+    )
+    expect(
+      errorMessage(api(409, "The worker has no shift in zone 'Terraza' on 2030-05-10 that has started by 19:00 and is still running"), es),
+    ).toBe('Esta persona no tiene un turno en Terraza el 10/05/2030 que haya empezado a las 19:00 y siga en curso.')
+    expect(errorMessage(api(400, 'The date range cannot be longer than 92 days'), es)).toBe('El periodo no puede pasar de 92 días.')
+    expect(errorMessage(api(409, 'A shift cannot last more than 16 hours'), en)).toBe('A shift cannot last more than 16 hours.')
+  })
+
+  it('names what was not found', () => {
+    expect(errorMessage(api(404, 'WorkerShift not found with id 12'), es)).toBe('No se ha encontrado el turno. Puede que se haya borrado.')
+    expect(errorMessage(api(404, 'Widget not found with id 3'), en)).toBe(
+      'Could not find what you were looking for. It may have been deleted.',
+    )
+  })
+
+  it('leaves out the API details the person cannot act on', () => {
+    const message =
+      'Cannot delete a worker who has time entries; deactivate them instead (PUT /api/workers/5/active) to keep their time entries'
+    expect(errorMessage(api(409, message), es)).toBe('No se puede borrar a una persona que tiene fichajes. Desactívala para conservarlos.')
+  })
+
+  it('words a batch item by its own message, the index being the dialog’s to show', () => {
+    const e = api(409, 'Shift [1]: Worker is not active')
+    expect(e.batchIndex).toBe(1)
+    expect(errorMessage(e, es)).toBe('Esta persona está desactivada.')
+  })
+
+  it('reads the inventory’s fields first, and only then says to check the fields', () => {
+    const repeated = new ApiError({ status: 400, message: 'Validation failed', fieldErrors: { items: 'must not contain the same product twice' } })
+    expect(errorMessage(repeated, es)).toBe(es.inventoryErrors.countRepeated)
+    const other = new ApiError({ status: 400, message: 'Validation failed', fieldErrors: { name: 'es obligatorio' } })
+    expect(errorMessage(other, es)).toBe('Revisa los datos marcados.')
+  })
+
+  it('shows a message it does not know as the API wrote it', () => {
+    expect(errorMessage(api(409, 'Something new the API says'), es)).toBe('Something new the API says')
+  })
+})

@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
+  Bell,
   Building2,
   CalendarClock,
   CalendarRange,
@@ -17,9 +19,12 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { useAuth, useMe } from '../auth/AuthContext'
+import type { PlanFeature } from '../api/types'
 import { useT, type Messages } from '../lib/i18n'
+import { planIncludes, planOf } from '../lib/plan'
+import { forgetPushDevice, syncPush } from '../lib/push'
 import { useVenue } from '../lib/VenueContext'
-import { displayName, initials } from '../lib/queries'
+import { displayName, initials, keys, useUnreadCount } from '../lib/queries'
 import { ErrorBoundary } from './ErrorBoundary'
 import { Avatar, Logo } from './ui'
 
@@ -27,16 +32,18 @@ interface NavItem {
   to: string
   label: keyof Messages['nav']
   icon: LucideIcon
+  /** Only shown when the owner's plan includes it */
+  feature?: PlanFeature
 }
 
 const NAV: Record<string, NavItem[]> = {
   OWNER: [
-    { to: '/', label: 'summary', icon: LayoutDashboard },
+    { to: '/', label: 'summary', icon: LayoutDashboard, feature: 'CASH' },
     { to: '/schedule', label: 'schedule', icon: CalendarRange },
     { to: '/hours', label: 'hours', icon: Clock },
-    { to: '/cash', label: 'cash', icon: Wallet },
-    { to: '/expenses', label: 'expenses', icon: ReceiptText },
-    { to: '/inventory', label: 'inventory', icon: Package },
+    { to: '/cash', label: 'cash', icon: Wallet, feature: 'CASH' },
+    { to: '/expenses', label: 'expenses', icon: ReceiptText, feature: 'CASH' },
+    { to: '/inventory', label: 'inventory', icon: Package, feature: 'INVENTORY' },
     { to: '/events', label: 'events', icon: CalendarClock },
     { to: '/team', label: 'team', icon: Users },
     { to: '/venue', label: 'venue', icon: MapIcon },
@@ -44,6 +51,7 @@ const NAV: Record<string, NavItem[]> = {
   WORKER: [
     { to: '/', label: 'mySchedule', icon: CalendarRange },
     { to: '/hours', label: 'myHours', icon: Clock },
+    { to: '/notifications', label: 'notifications', icon: Bell },
   ],
   PLATFORM_ADMIN: [{ to: '/', label: 'admin', icon: Building2 }],
 }
@@ -51,14 +59,40 @@ const NAV: Record<string, NavItem[]> = {
 export function Layout({ venuePicker }: { venuePicker?: ReactNode }) {
   const t = useT()
   const me = useMe()
-  const { logout } = useAuth()
+  const { logout, signedInAt } = useAuth()
   const [open, setOpen] = useState(false)
   const location = useLocation()
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  // Only workers get notifications today
+  const unread = useUnreadCount(me.role === 'WORKER').data ?? 0
   const sidebarId = useId()
   const sidebarRef = useRef<HTMLElement>(null)
   const menuButtonRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => setOpen(false), [location.pathname])
+
+  // Each sign-in and app start puts this device back on the worker's list, if they turned notifications on here
+  useEffect(() => {
+    if (me.role === 'WORKER') void syncPush(me.id)
+  }, [me.id, me.role, signedInAt])
+
+  // A tapped notification, with the app already open: the service worker asks for its page
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return
+    const onMessage = (event: MessageEvent) => {
+      if (event.data?.type === 'OPEN_URL' && typeof event.data.url === 'string') navigate(event.data.url)
+      // A push arrived while the app is open: its notice is already in the list
+      if (event.data?.type === 'PUSH_RECEIVED') void queryClient.invalidateQueries({ queryKey: keys.notifications() })
+    }
+    navigator.serviceWorker.addEventListener('message', onMessage)
+    return () => navigator.serviceWorker.removeEventListener('message', onMessage)
+  }, [navigate, queryClient])
+
+  const signOut = async () => {
+    await forgetPushDevice()
+    logout()
+  }
 
   // On small screens the menu slides over the page: focus goes into it, and Escape closes it
   useEffect(() => {
@@ -84,12 +118,19 @@ export function Layout({ venuePicker }: { venuePicker?: ReactNode }) {
         {venuePicker}
 
         <nav className="nav" aria-label={t.nav.main}>
-          {NAV[me.role].map((item) => (
-            <NavLink key={item.to} to={item.to} end={item.to === '/'} className="nav-link">
-              <item.icon size={16} strokeWidth={1.5} />
-              {t.nav[item.label]}
-            </NavLink>
-          ))}
+          {NAV[me.role]
+            .filter((item) => !item.feature || planIncludes(planOf(me), item.feature))
+            .map((item) => (
+              <NavLink key={item.to} to={item.to} end={item.to === '/'} className="nav-link">
+                <item.icon size={16} strokeWidth={1.5} />
+                {t.nav[item.label]}
+                {item.to === '/notifications' && unread > 0 && (
+                  <span className="nav-badge" aria-label={t.inbox.unreadCount(unread)}>
+                    {unread}
+                  </span>
+                )}
+              </NavLink>
+            ))}
         </nav>
 
         <div className="sidebar-foot">
@@ -97,7 +138,7 @@ export function Layout({ venuePicker }: { venuePicker?: ReactNode }) {
             <UserCog size={16} strokeWidth={1.5} />
             {t.nav.account}
           </NavLink>
-          <button className="nav-link" onClick={logout}>
+          <button className="nav-link" onClick={signOut}>
             <LogOut size={16} strokeWidth={1.5} />
             {t.nav.signOut}
           </button>
@@ -129,6 +170,20 @@ export function Layout({ venuePicker }: { venuePicker?: ReactNode }) {
             <Logo />
             Khronos
           </div>
+          {me.role === 'WORKER' && (
+            <Link
+              to="/notifications"
+              className="btn btn-ghost btn-icon mobile-bell"
+              aria-label={unread > 0 ? `${t.nav.notifications}, ${t.inbox.unreadCount(unread)}` : t.nav.notifications}
+            >
+              <Bell size={18} strokeWidth={1.5} />
+              {unread > 0 && (
+                <span className="nav-badge" aria-hidden>
+                  {unread}
+                </span>
+              )}
+            </Link>
+          )}
         </div>
         <main className="main">
           {/* A crash on one page keeps the menu usable, and clears when another page is opened */}

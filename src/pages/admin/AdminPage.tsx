@@ -3,12 +3,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Building2, KeyRound, Plus, Trash2, UserPlus } from 'lucide-react'
 import { ApiError, isConflict } from '../../api/client'
 import { api } from '../../api/endpoints'
-import type { Establishment, User, UserCreate } from '../../api/types'
+import type { Establishment, Plan, User, UserCreate } from '../../api/types'
 import { ResetPasswordDialog } from '../../components/ResetPasswordDialog'
 import { TimeZoneField } from '../../components/TimeZoneField'
 import { Avatar, Button, ConfirmDialog, Dialog, Empty, ErrorNote, Field, Loading, PageHead, useToast } from '../../components/ui'
 import { useT } from '../../lib/i18n'
 import { isValidPassword, passwordError } from '../../lib/password'
+import { PLANS, planOf } from '../../lib/plan'
 import { displayName, initials } from '../../lib/queries'
 import { DEFAULT_TIME_ZONE } from '../../lib/time'
 
@@ -22,6 +23,15 @@ export default function AdminPage() {
   const [modal, setModal] = useState<'owner' | 'venue' | null>(null)
   const [deleting, setDeleting] = useState<Establishment | null>(null)
   const [resetting, setResetting] = useState<User | null>(null)
+
+  // Refused with 409 WORKER_LIMIT_REACHED when the owner has more active people than the new plan allows
+  const changePlan = useMutation({
+    mutationFn: ({ owner, plan }: { owner: User; plan: Plan }) => api.users.changePlan(owner.id, plan),
+    onSuccess: async (_, { owner, plan }) => {
+      await qc.invalidateQueries({ queryKey: ['admin'] })
+      toast(t.admin.planChanged(displayName(owner), t.plans[plan].name))
+    },
+  })
 
   const owners = (users.data ?? []).filter((u) => u.role === 'OWNER')
   const venueCount = (ownerId: number) => (venues.data ?? []).filter((v) => v.ownerId === ownerId).length
@@ -113,6 +123,11 @@ export default function AdminPage() {
           <Empty icon={UserPlus} title={t.admin.noOwners} />
         ) : (
           <div className="list">
+            {changePlan.error && (
+              <div className="card-body">
+                <ErrorNote error={changePlan.error} />
+              </div>
+            )}
             {owners.map((o) => (
               <div key={o.id} className="list-row">
                 <Avatar initials={initials(o)} />
@@ -125,6 +140,20 @@ export default function AdminPage() {
                 <span className="muted mono" style={{ fontSize: 12 }}>
                   {t.admin.venueCount(venueCount(o.id))}
                 </span>
+                <select
+                  className="select"
+                  style={{ width: 'auto' }}
+                  aria-label={t.admin.planOf(displayName(o))}
+                  value={planOf(o)}
+                  disabled={changePlan.isPending}
+                  onChange={(e) => changePlan.mutate({ owner: o, plan: e.target.value as Plan })}
+                >
+                  {PLANS.map((plan) => (
+                    <option key={plan} value={plan}>
+                      {t.plans[plan].name}
+                    </option>
+                  ))}
+                </select>
                 <Button
                   size="sm"
                   variant="ghost"
@@ -177,9 +206,10 @@ function NewOwnerDialog({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient()
   const toast = useToast()
   const [form, setForm] = useState<UserCreate>({ username: '', password: '', firstName: '', lastName: '', email: '', phoneNumber: '' })
+  const [plan, setPlan] = useState<Plan>('BASIC')
   const set = (k: keyof UserCreate, v: string) => setForm((f) => ({ ...f, [k]: v }))
   const mutation = useMutation({
-    mutationFn: () => api.users.create({ ...form, phoneNumber: form.phoneNumber?.trim() || null }, 'OWNER'),
+    mutationFn: () => api.users.create({ ...form, phoneNumber: form.phoneNumber?.trim() || null }, 'OWNER', plan),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ['admin'] })
       toast(t.admin.ownerCreated)
@@ -230,6 +260,17 @@ function NewOwnerDialog({ onClose }: { onClose: () => void }) {
             )}
           </Field>
         </div>
+        <Field label={t.admin.plan} hint={t.plans[plan].description}>
+          {(id) => (
+            <select id={id} className="select" value={plan} onChange={(e) => setPlan(e.target.value as Plan)}>
+              {PLANS.map((p) => (
+                <option key={p} value={p}>
+                  {t.plans[p].name}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
         <ErrorNote error={mutation.error} />
       </div>
     </Dialog>

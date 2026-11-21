@@ -1,0 +1,51 @@
+// The words for an in-app notice. The API keeps only the facts (what changed, the shifts and events),
+// so the list reads in the language the person chose.
+import type { Notice, NoticeEvent, NoticeShift } from '../api/types'
+import type { Messages } from './i18n'
+import type { Fmt } from './time'
+
+export interface NoticeText {
+  title: string
+  /** One line per shift or event, then the reason when there is one */
+  lines: string[]
+}
+
+/** "lun, 10 may · 18:00–02:00 (+1) · Barra" */
+export function shiftLine(shift: NoticeShift, fmt: Fmt): string {
+  return `${fmt.day(shift.date)} · ${shift.startTime}–${shift.endTime}${shift.endsNextDay ? ' (+1)' : ''} · ${shift.zone}`
+}
+
+/** "lun, 10 may 19:00 · Cena de empresa · Salón" */
+export function eventLine(event: NoticeEvent, fmt: Fmt): string {
+  const [date, time] = event.dateTime.split('T')
+  return `${fmt.day(date)} ${time.slice(0, 5)} · ${event.title} · ${event.zone}`
+}
+
+export function describeNotice(notice: Notice, t: Messages, fmt: Fmt): NoticeText {
+  switch (notice.type) {
+    case 'ASSIGNED':
+      return {
+        title: t.inbox.assigned(notice.data.shifts.length, notice.data.events.length),
+        lines: [...notice.data.shifts.map((s) => shiftLine(s, fmt)), ...notice.data.events.map((e) => eventLine(e, fmt))],
+      }
+    case 'SHIFT_CHANGED':
+      return {
+        title: t.inbox.shiftChanged,
+        lines: [`${t.inbox.before}: ${shiftLine(notice.data.before, fmt)}`, `${t.inbox.now}: ${shiftLine(notice.data.after, fmt)}`],
+      }
+    case 'SHIFT_CANCELLED':
+      return { title: t.inbox.shiftCancelled, lines: [shiftLine(notice.data.shift, fmt)] }
+    case 'EVENT_CHANGED':
+      return {
+        title: t.inbox.eventChanged(notice.data.before.title),
+        lines: [`${t.inbox.before}: ${eventLine(notice.data.before, fmt)}`, `${t.inbox.now}: ${eventLine(notice.data.after, fmt)}`],
+      }
+    case 'EVENT_UNASSIGNED': {
+      const { event, reason } = notice.data
+      return {
+        title: t.inbox.eventUnassigned(event.title),
+        lines: [eventLine(event, fmt), ...(reason ? [t.inbox.reasons[reason]] : [])],
+      }
+    }
+  }
+}
