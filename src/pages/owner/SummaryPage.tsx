@@ -14,6 +14,7 @@ import { CategoryBars, TrendLine } from '../../components/SummaryParts'
 import { Button, Empty, ErrorNote, Loading, PageHead } from '../../components/ui'
 import { useDownload } from '../../lib/download'
 import { useFmt, useT } from '../../lib/i18n'
+import { useHasFeature } from '../../lib/plan'
 import { toCents } from '../../lib/money'
 import { useProducts, useStaff, useSummary } from '../../lib/queries'
 import { isEmptyPrevious, percentOf, trend } from '../../lib/summary'
@@ -31,8 +32,9 @@ export default function SummaryPage() {
   const { value, setValue, period } = usePeriod(undefined, on)
   const summary = useSummary(venue?.id, period)
   const staff = useStaff(venue?.id)
-  // The same list as the inventory's stock, so a visit there and back asks for nothing new
-  const products = useProducts(venue?.id)
+  // The same list as the inventory's stock, so a visit there and back asks for nothing new. Only
+  // asked for when the plan includes the inventory
+  const products = useProducts(useHasFeature('INVENTORY') ? venue?.id : undefined)
   const lowStock = (products.data ?? []).filter((p) => p.isActive && p.isLowStock).length
   const file = useDownload()
 

@@ -73,6 +73,7 @@ describe('where each role starts', () => {
     expect(menu()).toEqual([
       ['Mi horario', '/'],
       ['Mis horas', '/hours'],
+      ['Avisos', '/notifications'],
     ])
   })
 

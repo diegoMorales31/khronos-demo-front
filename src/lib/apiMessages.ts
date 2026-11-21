@@ -1,5 +1,8 @@
-// The API writes its error messages in English. The ones a person meets while clocking in and
-// out are worded in the app's language here; any other message is shown as the API wrote it.
+// The API writes its error messages in English, which parts of the app read to know what happened.
+// They are worded in the app's language here: the ones of clocking in and out first (knownApiMessage),
+// every other one last (translateApiMessage); a message the app does not know is shown as the API wrote it.
+// The field messages next to each input (fieldErrors) come already in the app's language: every request
+// says which in Accept-Language (api/client.ts).
 // The cash closing, expense and inventory conflicts screens act on come with a stable `code`, read
 // first; their messages are still read for an API that does not send it. The inventory's 400s
 // that name a field (fieldErrors) are worded here too.
@@ -91,6 +94,20 @@ export function cashRefusal(error: Refusal): CashRefusal | null {
   if (isClosingTaken(message)) return 'CASH_CLOSING_EXISTS'
   if (/cannot be in the future/i.test(message) && /business date|expense date/i.test(message)) return 'FUTURE_DATE'
   if (closedCashDay(message)) return 'CASH_DAY_CLOSED'
+  return null
+}
+
+/**
+ * The refusals of the owner's plan, by their code: a worker past the plan's limit of active people
+ * (409 WORKER_LIMIT_REACHED, with details.maxActiveWorkers) or a feature the plan does not include
+ * (403 PLAN_FEATURE_UNAVAILABLE). null for anything else.
+ */
+export function planRefusalMessage(error: Refusal, t: Messages): string | null {
+  if (error.code === 'WORKER_LIMIT_REACHED') {
+    const max = Number(error.details?.maxActiveWorkers)
+    return t.planErrors.workerLimit(Number.isInteger(max) && max > 0 ? max : null)
+  }
+  if (error.code === 'PLAN_FEATURE_UNAVAILABLE') return t.planErrors.feature
   return null
 }
 
@@ -233,4 +250,103 @@ export function isNoOpenEntry(message: string): boolean {
 /** The entry the owner was clocking out had been clocked out already, by someone else */
 export function isAlreadyClockedOut(message: string): boolean {
   return /already clocked out/i.test(message)
+}
+
+type ServerErrors = Messages['serverErrors']
+type ServerMessageKey = { [K in keyof ServerErrors]: ServerErrors[K] extends string ? K : never }[keyof ServerErrors]
+
+/** The API's messages that read the same every time, matched exactly */
+const FIXED: Record<string, ServerMessageKey> = {
+  'Validation failed': 'validationFailed',
+  'Request body is missing or malformed (check JSON syntax, dates and times)': 'badRequestBody',
+  'The operation conflicts with existing data': 'conflict',
+  'Endpoint not found': 'unavailable',
+  'An unexpected error occurred': 'unexpected',
+  'Your session has expired or is no longer valid. Sign in again': 'sessionExpired',
+  'Authentication is required to access this resource': 'sessionExpired',
+  'Invalid username or password': 'invalidCredentials',
+  'This account is disabled': 'accountDisabled',
+  "'from' and 'to' are required": 'rangeRequired',
+  'User is already a worker': 'alreadyWorker',
+  'Only users with the WORKER role can be registered as workers': 'onlyWorkerRole',
+  'The user of a worker cannot be changed': 'workerUserFixed',
+  'Cannot move a worker with shifts or events to another establishment': 'workerMoveWithSchedule',
+  'Cannot move a worker with time entries to another establishment': 'workerMoveWithEntries',
+  'Worker is not active': 'workerInactive',
+  'An establishment already exists at that address': 'venueAddressTaken',
+  'Cannot delete an establishment that has time entries; deactivate its workers instead to keep the time entries': 'venueHasEntries',
+  'Cannot delete an establishment that has cash closings or expenses; keep it to keep its financial records': 'venueHasCash',
+  'Cannot delete an establishment that has stock movements or purchase orders; keep it to keep its inventory records':
+    'venueHasInventory',
+  'The owner of an establishment must have the OWNER role': 'venueOwnerRole',
+  'Cannot delete an owner whose establishments have time entries; deactivate their workers instead to keep the time entries':
+    'ownerHasEntries',
+  'Cannot delete an owner whose establishments have cash closings or expenses; keep the owner to keep those financial records':
+    'ownerHasCash',
+  'Cannot delete an owner whose establishments have stock movements or purchase orders; keep the owner to keep those inventory records':
+    'ownerHasInventory',
+  'Only owners have a plan': 'onlyOwnersPlan',
+  'Platform admins cannot be deleted through the API': 'adminNotDeletable',
+  'Username already in use': 'usernameTaken',
+  'Email already in use': 'emailTaken',
+  'Phone number already in use': 'phoneTaken',
+  'Current password is incorrect': 'wrongCurrentPassword',
+  'A shift cannot start and end at the same time': 'shiftZeroLength',
+  "The zone does not belong to the worker's establishment": 'zoneOtherVenue',
+  'The shift was given to another worker while this request was waiting; reload it and try again': 'shiftTaken',
+  'Cannot delete a rate that has already taken effect; add a new rate from the day the change applies instead': 'rateInForce',
+  'A zone with that name already exists in this establishment': 'zoneNameTaken',
+  'A zone cannot be moved to another establishment': 'zoneMove',
+  'Cannot move an event with assigned workers to another establishment': 'eventMove',
+  'Worker is already assigned to this event': 'alreadyAssigned',
+  "The event does not belong to the worker's establishment": 'eventOtherVenue',
+  'The saved break is longer than the time since clock-in; send breakMinutes with the clock-out': 'savedBreakTooLong',
+  'The break cannot be longer than the time since clock-in': 'breakLongerThanElapsed',
+  'Push notifications are not set up on this server': 'pushNotSetUp',
+}
+
+/** "2030-05-10" as "10/05/2030", the way both languages write a date in these messages */
+function day(iso: string): string {
+  const [y, m, d] = iso.split('-')
+  return `${d}/${m}/${y}`
+}
+
+/** The API's messages with values in them: what to match, and how to word it with those values */
+const PATTERNS: [RegExp, (m: RegExpExecArray, e: ServerErrors) => string][] = [
+  [/^(\w+) not found with id \d+$/, (m, e) => e.notFound(e.things[m[1] as keyof ServerErrors['things']] ?? e.things.other)],
+  [/^Missing required parameter '(.+)'$/, (m, e) => e.missingParam(m[1])],
+  [/^Invalid value '.*' for parameter '(.+)'$/, (m, e) => e.invalidParam(m[1])],
+  [/^Method \w+ is not supported for this endpoint$/, (_, e) => e.unavailable],
+  [/^The date range cannot be longer than (\d+) days$/, (m, e) => e.rangeTooLong(Number(m[1]))],
+  [/^Cannot delete (a worker|the account of a worker) who has time entries/, (_, e) => e.workerHasEntries],
+  [/^A shift cannot last more than (\d+) hours$/, (m, e) => e.shiftTooLong(Number(m[1]))],
+  [
+    /^The worker already has a shift that overlaps with (\d{2}:\d{2})-(\d{2}:\d{2})( \(\+1\))? on (\d{4}-\d{2}-\d{2})$/,
+    (m, e) => e.shiftOverlap(`${m[1]}–${m[2]}${m[3] ?? ''}`, day(m[4])),
+  ],
+  [/^The worker already has a rate effective from (\d{4}-\d{2}-\d{2})$/, (m, e) => e.rateExists(day(m[1]))],
+  [
+    /^The worker has no shift in zone '(.+)' on (\d{4}-\d{2}-\d{2}) that has started by (\d{2}:\d{2})/,
+    (m, e) => e.noCoveringShift(m[1], day(m[2]), m[3]),
+  ],
+  [/^This time entry has been open for more than 24 hours; correct it/, (_, e) => e.openTooLongManager],
+  [/^The received purchase order's total of ([\d.]+) EUR is larger/, (m, e) => e.orderTotalTooLarge(m[1])],
+  [/^Line (\d+) is not a line of this purchase order$/, (m, e) => e.lineNotInOrder(m[1])],
+  [/^Every line of the purchase order must be sent; line (\d+) is missing$/, (m, e) => e.lineMissing(m[1])],
+]
+
+/**
+ * Any message of the API in the current language, after the more specific readers above (codes, the
+ * inventory's fields) have had their turn. A batch's "Shift [2]: " is already gone (ApiError keeps the
+ * index, and the dialogs mark that row). null for a message the app does not know, shown as the API wrote it.
+ */
+export function translateApiMessage(message: string, t: Messages): string | null {
+  const text = message.trim()
+  const fixed = FIXED[text]
+  if (fixed) return t.serverErrors[fixed]
+  for (const [pattern, word] of PATTERNS) {
+    const match = pattern.exec(text)
+    if (match) return word(match, t.serverErrors)
+  }
+  return null
 }

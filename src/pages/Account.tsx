@@ -1,18 +1,20 @@
 import { useState } from 'react'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError } from '../api/client'
 import { api } from '../api/endpoints'
 import { useAuth, useMe } from '../auth/AuthContext'
 import { Button, ErrorNote, Field, PageHead, useToast } from '../components/ui'
-import { LOCALES, useFmt, useLocale, useT, type Locale } from '../lib/i18n'
+import { LOCALES, useLocale, useT, type Locale } from '../lib/i18n'
 import { isPasswordTooLong, isValidPassword, passwordError } from '../lib/password'
+import { PLANS } from '../lib/plan'
+import { disablePush, enablePush, pushState } from '../lib/push'
+import { usePlanUsage } from '../lib/queries'
 
 export default function Account() {
   const t = useT()
-  const fmt = useFmt()
   const { locale, setLocale } = useLocale()
   const me = useMe()
-  const { setUser, login, expiresAt } = useAuth()
+  const { setUser, login } = useAuth()
   const toast = useToast()
 
   const [profile, setProfile] = useState({
@@ -52,7 +54,7 @@ export default function Account() {
 
   return (
     <div className="page" style={{ maxWidth: 880 }}>
-      <PageHead title={t.account.title} sub={t.account.sub(me.username, expiresAt ? fmt.time(expiresAt) : null)} />
+      <PageHead title={t.account.title} sub={t.account.sub(me.username)} />
 
       <section className="card">
         <div className="card-head">
@@ -188,6 +190,97 @@ export default function Account() {
           </Field>
         </div>
       </section>
+
+      {me.role === 'WORKER' && <NotificationsCard userId={me.id} />}
+      {me.role === 'OWNER' && <PlanCard ownerId={me.id} />}
     </div>
+  )
+}
+
+/** Push notifications on this device: turned on with a tap, since browsers only ask for permission after one */
+function NotificationsCard({ userId }: { userId: number }) {
+  const t = useT()
+  const toast = useToast()
+  const queryClient = useQueryClient()
+  const state = useQuery({ queryKey: ['push-state', userId], queryFn: () => pushState(userId) })
+
+  const toggle = useMutation({
+    mutationFn: async (on: boolean) => {
+      if (on) return enablePush(userId)
+      await disablePush()
+      return 'off' as const
+    },
+    onSuccess: (next, on) => {
+      queryClient.setQueryData(['push-state', userId], next)
+      if (next === 'on') toast(t.notifications.enabled)
+      else if (!on) toast(t.notifications.disabled)
+    },
+  })
+
+  const current = state.data
+  return (
+    <section className="card">
+      <div className="card-head">
+        <h2>{t.notifications.title}</h2>
+      </div>
+      <div className="card-body form">
+        {current && <p className="secondary">{t.notifications.state[current]}</p>}
+        {current === 'off' && (
+          <div>
+            <Button variant="primary" onClick={() => toggle.mutate(true)} disabled={toggle.isPending}>
+              {t.notifications.enable}
+            </Button>
+          </div>
+        )}
+        {current === 'on' && (
+          <div>
+            <Button onClick={() => toggle.mutate(false)} disabled={toggle.isPending}>
+              {t.notifications.disable}
+            </Button>
+          </div>
+        )}
+        <ErrorNote error={toggle.error ?? state.error} />
+      </div>
+    </section>
+  )
+}
+
+/** The owner's plan among the three, and how many of its active people are in use */
+function PlanCard({ ownerId }: { ownerId: number }) {
+  const t = useT()
+  const usage = usePlanUsage(ownerId)
+  return (
+    <section className="card">
+      <div className="card-head">
+        <h2>{t.account.plan}</h2>
+        {usage.data && (
+          <span className="muted mono" style={{ fontSize: 12 }}>
+            {t.account.activeWorkers(usage.data.activeWorkers, usage.data.maxActiveWorkers)}
+          </span>
+        )}
+      </div>
+      {usage.error ? (
+        <div className="card-body">
+          <ErrorNote error={usage.error} />
+        </div>
+      ) : (
+        <div className="list">
+          {PLANS.map((plan) => (
+            <div key={plan} className="list-row" aria-current={usage.data?.plan === plan ? 'true' : undefined}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 500 }}>{t.plans[plan].name}</div>
+                <div className="muted" style={{ fontSize: 13 }}>
+                  {t.plans[plan].description}
+                </div>
+              </div>
+              {usage.data?.plan === plan && <span className="tag good">{t.account.currentPlan}</span>}
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="card-body muted" style={{ fontSize: 13 }}>
+        {t.account.planHint}
+      </div>
+    </section>
   )
 }

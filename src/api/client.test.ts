@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, isConflict, parseRetryAfter, request, setAccessToken, setUnauthorizedHandler } from './client'
+import { ApiError, isConflict, parseRetryAfter, request, setAccessToken, setRequestLanguage, setUnauthorizedHandler } from './client'
 
 function respond(status: number, body?: unknown, headers: Record<string, string> = {}) {
   const fetchMock = vi.fn(async () =>
@@ -168,5 +168,18 @@ describe('conflicts', () => {
     expect(isConflict(new ApiError({ status: 400, message: 'Validation failed' }))).toBe(false)
     expect(isConflict(Object.assign(new Error('Taken'), { status: 409 }))).toBe(false)
     expect(isConflict(null)).toBe(false)
+  })
+})
+
+describe('language', () => {
+  it('sends the chosen language, so field messages come in it', async () => {
+    const fetchMock = respond(200, {})
+    setRequestLanguage('en')
+    await request('GET', '/users/me')
+    setRequestLanguage('es')
+    await request('GET', '/users/me')
+
+    const sent = fetchMock.mock.calls.map((call) => ((call as unknown[])[1] as RequestInit).headers as Record<string, string>)
+    expect(sent.map((h) => h['Accept-Language'])).toEqual(['en', 'es'])
   })
 })

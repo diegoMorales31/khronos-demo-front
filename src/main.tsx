@@ -9,6 +9,7 @@ import { ApiError } from './api/client'
 import { AuthProvider } from './auth/AuthContext'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { ToastProvider } from './components/ui'
+import { UpdatePrompt } from './components/UpdatePrompt'
 import { LocaleProvider } from './lib/i18n'
 import App from './App'
 
@@ -33,6 +34,7 @@ createRoot(document.getElementById('root')!).render(
               <ErrorBoundary standalone>
                 <App />
               </ErrorBoundary>
+              <UpdatePrompt />
             </ToastProvider>
           </AuthProvider>
         </LocaleProvider>

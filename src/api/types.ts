@@ -2,6 +2,12 @@
 
 export type Role = 'PLATFORM_ADMIN' | 'OWNER' | 'WORKER'
 
+/** What an owner pays for: Khronos, Khronos Plus or Khronos Ultra */
+export type Plan = 'BASIC' | 'PLUS' | 'ULTRA'
+
+/** The parts of the app only some plans include (the cash; the inventory) */
+export type PlanFeature = 'CASH' | 'INVENTORY'
+
 export interface User {
   id: number
   username: string
@@ -10,6 +16,17 @@ export interface User {
   phoneNumber: string | null
   email: string
   role: Role
+  /** Owners only; null for anyone else, and missing from APIs older than plans */
+  plan?: Plan | null
+}
+
+/** GET /users/{id}/plan: an owner's plan and how much of it is in use */
+export interface PlanUsage {
+  plan: Plan
+  /** Active workers allowed across all the owner's venues; null when there is no limit */
+  maxActiveWorkers: number | null
+  activeWorkers: number
+  features: PlanFeature[]
 }
 
 export interface UserCreate {
@@ -115,9 +132,11 @@ export interface Assignment {
 export interface TokenResponse {
   accessToken: string
   tokenType: 'Bearer'
-  /** ISO instant, one hour after login */
+  /** ISO instant when the access token stops working, an hour after it was issued */
   expiresAt: string
   expiresIn: number
+  /** Swapped at /auth/refresh for a new pair; it keeps the device signed in */
+  refreshToken: string
 }
 
 /** Optional, inclusive YYYY-MM-DD bounds accepted by the shift, event and assignment listings */
@@ -752,4 +771,47 @@ export interface ApiErrorBody {
   code?: string
   /** What a coded error is about, such as `{ date: "2026-11-14" }` for CASH_DAY_CLOSED and CASH_CLOSING_EXISTS */
   details?: Record<string, string>
+}
+
+/** A shift as a notification describes it, in the venue's local time */
+export interface NoticeShift {
+  date: string
+  startTime: string
+  endTime: string
+  /** Ends after midnight, as in 18:00–02:00 */
+  endsNextDay: boolean
+  zone: string
+}
+
+/** An event as a notification describes it; dateTime is local, "2030-05-10T19:00" */
+export interface NoticeEvent {
+  title: string
+  dateTime: string
+  zone: string
+}
+
+interface NoticeBase {
+  id: number
+  /** ISO instant */
+  createdAt: string
+  /** ISO instant, null while unread */
+  readAt: string | null
+}
+
+/** One entry of the in-app list: the API keeps the facts and the app words them */
+export type Notice = NoticeBase &
+  (
+    | { type: 'ASSIGNED'; data: { shifts: NoticeShift[]; events: NoticeEvent[] } }
+    | { type: 'SHIFT_CHANGED'; data: { before: NoticeShift; after: NoticeShift } }
+    | { type: 'SHIFT_CANCELLED'; data: { shift: NoticeShift } }
+    | { type: 'EVENT_CHANGED'; data: { before: NoticeEvent; after: NoticeEvent } }
+    | { type: 'EVENT_UNASSIGNED'; data: { event: NoticeEvent; reason: 'EVENT_CANCELLED' | 'NO_COVERING_SHIFT' | null } }
+  )
+
+export interface NoticePage {
+  /** Newest first */
+  items: Notice[]
+  unreadCount: number
+  /** There are older ones: ask again with before = the last id */
+  hasMore: boolean
 }

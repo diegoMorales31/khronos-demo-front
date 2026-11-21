@@ -268,7 +268,7 @@ describe('EventDrawer', () => {
     )
     renderDrawer()
     fireEvent.click(screen.getByRole('button', { name: 'Asignar a los 2' }))
-    expect(await screen.findByText('Marco Bianchi: Worker is already assigned to this event')).toBeTruthy()
+    expect(await screen.findByText('Marco Bianchi: Esta persona ya está en este evento.')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Asignar al resto (1)' })).toBeTruthy()
   })
 

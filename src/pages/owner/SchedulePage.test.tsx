@@ -51,7 +51,10 @@ function renderApp() {
 }
 
 beforeEach(() => {
-  sessionStorage.setItem('khronos.session', JSON.stringify({ token: 'stored-token', expiresAt: Date.now() + 30 * 60_000 }))
+  localStorage.setItem(
+    'khronos.session',
+    JSON.stringify({ token: 'stored-token', expiresAt: Date.now() + 30 * 60_000, refreshToken: 'stored-refresh' }),
+  )
 })
 
 afterEach(() => {

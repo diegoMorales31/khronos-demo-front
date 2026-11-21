@@ -14,7 +14,14 @@ import {
 import { createPortal } from 'react-dom'
 import { AlertCircle, Check, Loader2, X, type LucideIcon } from 'lucide-react'
 import { ApiError } from '../api/client'
-import { cashRefusalMessage, fieldErrorsMessage, inventoryRefusalMessage, knownApiMessage } from '../lib/apiMessages'
+import {
+  cashRefusalMessage,
+  fieldErrorsMessage,
+  inventoryRefusalMessage,
+  knownApiMessage,
+  planRefusalMessage,
+  translateApiMessage,
+} from '../lib/apiMessages'
 import { useT, type Messages } from '../lib/i18n'
 import { endsNextDay, hhmm } from '../lib/time'
 
@@ -181,9 +188,11 @@ export function errorMessage(error: unknown, t: Messages): string {
     if (error.kind === 'rate-limited') return t.errors.rateLimited(error.retryAfter === null ? null : t.common.wait(error.retryAfter))
     return (
       knownApiMessage(error.message, t) ??
+      planRefusalMessage(error, t) ??
       cashRefusalMessage(error, t) ??
       (error.status === 409 ? inventoryRefusalMessage(error, t) : null) ??
       (error.status === 400 ? fieldErrorsMessage(error.fieldErrors, t) : null) ??
+      translateApiMessage(error.message, t) ??
       error.message
     )
   }

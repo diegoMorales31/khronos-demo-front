@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from 'react'
-import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useT } from './i18n'
 import { api } from '../api/endpoints'
 import type {
@@ -20,6 +20,10 @@ import { applyMovements } from './stock'
 const rangeKey = (range: DateRange) => [range.from ?? null, range.to ?? null] as const
 
 export const keys = {
+  /** Everything about the in-app list; invalidating it refreshes the list and the unread badge */
+  notifications: () => ['notifications'] as const,
+  unreadCount: () => ['notifications', 'unread'] as const,
+  notices: () => ['notifications', 'list'] as const,
   venues: (ownerId: number) => ['venues', ownerId] as const,
   venue: (venueId: number) => ['venue', venueId] as const,
   zones: (venueId: number) => ['zones', venueId] as const,
@@ -96,6 +100,18 @@ export function joinStaff(workers: Worker[], users: User[], missingName: (userId
       return { ...w, user: blank, name: missingName(w.userId), initials: '?' }
     })
     .sort((a, b) => Number(b.isActive) - Number(a.isActive) || a.name.localeCompare(b.name))
+}
+
+/**
+ * The owner's plan and their active people across all venues. Kept under 'staff', so adding or
+ * (de)activating someone, which refreshes the staff, refreshes this too
+ */
+export function usePlanUsage(ownerId: number | undefined) {
+  return useQuery({
+    queryKey: ['staff', 'plan', ownerId ?? 0] as const,
+    enabled: !!ownerId,
+    queryFn: () => api.users.plan(ownerId!),
+  })
 }
 
 /** Workers only carry ids, so they are joined with the venue's user records, fetched in one call */
@@ -424,4 +440,25 @@ export function useInvalidate() {
         qc.invalidateQueries({ queryKey: ['cash-closings'] }),
       ]),
   }
+}
+
+/** The unread badge: asked every minute and when the app comes back to the front */
+export function useUnreadCount(enabled = true) {
+  return useQuery({
+    queryKey: keys.unreadCount(),
+    queryFn: async () => (await api.notifications.unreadCount()).count,
+    refetchInterval: 60_000,
+    enabled,
+  })
+}
+
+/** The in-app list, newest first, a page at a time */
+export function useNotices() {
+  return useInfiniteQuery({
+    queryKey: keys.notices(),
+    queryFn: ({ pageParam }) => api.notifications.list(pageParam),
+    initialPageParam: undefined as number | undefined,
+    getNextPageParam: (page) => (page.hasMore ? page.items.at(-1)?.id : undefined),
+    refetchInterval: 60_000,
+  })
 }

@@ -21,7 +21,7 @@ import {
 } from '../../components/ui'
 import { useFmt, useT } from '../../lib/i18n'
 import { isValidPassword, passwordError } from '../../lib/password'
-import { useInvalidate, useShifts, useStaff, useZones, type StaffMember } from '../../lib/queries'
+import { useInvalidate, usePlanUsage, useShifts, useStaff, useZones, type StaffMember } from '../../lib/queries'
 import { shiftMinutes, venueTimeZone, weekDays, zonedToday } from '../../lib/time'
 import { useVenue } from '../../lib/VenueContext'
 
@@ -40,6 +40,10 @@ export default function TeamPage() {
   // This week where the venue is, which can differ from the device's around midnight
   const week = weekDays(zonedToday(venueTimeZone(venue)))
   const staff = useStaff(venue?.id)
+  // The plan's limit counts the active people of all the owner's venues, not just this one
+  const usage = usePlanUsage(me.id).data
+  const max = usage?.maxActiveWorkers ?? null
+  const full = max !== null && usage !== undefined && usage.activeWorkers >= max
   const zones = useZones(venue?.id)
   const shifts = useShifts(me.id, zones.data?.map((z) => z.id), { from: week[0], to: week[6] })
   const invalidate = useInvalidate()
@@ -61,10 +65,16 @@ export default function TeamPage() {
         title={t.team.title}
         sub={list.length ? t.team.summary(active, list.length - active) : undefined}
       >
-        <Button variant="primary" icon={UserPlus} onClick={() => setModal({ kind: 'add' })}>
+        <Button variant="primary" icon={UserPlus} disabled={full} onClick={() => setModal({ kind: 'add' })}>
           {t.team.addPerson}
         </Button>
       </PageHead>
+
+      {usage && max !== null && (
+        <div className={full ? 'notice' : 'notice info'} role="status" style={{ marginBottom: 16 }}>
+          {full ? t.team.seatsFull(t.plans[usage.plan].name) : t.team.seats(usage.activeWorkers, max)}
+        </div>
+      )}
 
       {staff.isLoading ? (
         <Loading rows={4} />
@@ -76,7 +86,7 @@ export default function TeamPage() {
             icon={Users}
             title={t.team.emptyTitle}
             action={
-              <Button variant="primary" icon={UserPlus} onClick={() => setModal({ kind: 'add' })}>
+              <Button variant="primary" icon={UserPlus} disabled={full} onClick={() => setModal({ kind: 'add' })}>
                 {t.team.addPerson}
               </Button>
             }
@@ -126,7 +136,7 @@ export default function TeamPage() {
                         {m.isActive ? t.team.active : t.team.inactive}
                       </span>
                     </td>
-                    <td className="right mono hide-xs">
+                    <td className="right mono nowrap hide-xs">
                       {load.count ? t.team.load(load.hours, load.count) : <span className="muted">—</span>}
                     </td>
                     <td className="right">

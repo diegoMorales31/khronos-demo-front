@@ -25,6 +25,7 @@ The API has no CORS config, so in development Vite proxies every `/api` call to 
 | `npm run typecheck` | Type-check only |
 | `npm run lint` | ESLint, with no warnings allowed |
 | `npm test` | Unit and component tests (Vitest, jsdom, Testing Library) |
+| `npm run generate-pwa-assets` | Regenerates the install icons in `public/` from `favicon.svg` (only needed when the mark changes) |
 
 `.github/workflows/ci.yml` runs `npm ci`, lint, typecheck, test and build on pushes to `main` and `dev` and on pull requests.
 
@@ -36,13 +37,15 @@ The API has no CORS config, so in development Vite proxies every `/api` call to 
 |---|---|
 | Owner | **Summary** (`/`, the owner's home): for a period (this week, last week, this month, last month or a range), sales, expenses, staff cost, estimated margin and staff cost over sales, each against the period before; a chart of sales and total cost by day; expenses by category; what needs doing (days with activity and no cash closing, drafts, the cash difference of the closed days and, apart and provisional, that of the drafts, products low on stock) and who is clocked in now; CSV export. **Cash** (`/cash`, `?date=YYYY-MM-DD` for a day): the day's cash closing, made for the phone, with the figures worked out as amounts are typed, save as draft, close, reopen with a reason and the history; below, the closings of a period with the days that had activity and no closing; CSV export. **Expenses** (`/expenses`): by period and category with the filter's total, added and edited in a dialog, deleted after confirming; one created by receiving an order links to it and is deleted, never edited; CSV export; cards on phones. **Inventory** (`/inventory`, with tabs for Stock, Movements, Orders and Suppliers): see [Inventory](#inventory). **Schedule** (`/schedule`): a **Now** card with who is clocked in, since when, and quick actions to clock someone in or out; a day board per zone with the week strip, add shifts in batches, copy last week, and an event panel to assign people. **Hours** (`/hours`): planned against worked hours, punctuality and staff cost per person for a period, with CSV exports. **Events**: upcoming and past events with who is on them. **Team**: add people (creates the login and links it to the venue in one step), edit, reset a password, deactivate; each name opens the person's page. **Person** (`/team/:workerId`): details, hourly rate and its history, day by day for a period, and every time entry with add, correct, void and history. **Venue and zones**, including the venue's time zone. |
 | Worker | **My schedule** (`/`): a **Clock in** card first (out, or in since HH:MM with the time ticking, today's shift, one big button), then upcoming shifts by day, with the events they are on during each shift. **My hours** (`/hours`): their entries by period, planned against worked, the status of each day, each entry's corrections, and their own record as CSV. |
-| Platform admin | **Owners and venues**: create owner accounts and their venues (with the venue's time zone), reset an owner's password. |
+| Platform admin | **Owners and venues**: create owner accounts with their plan and their venues (with the venue's time zone), change an owner's plan, reset an owner's password. |
 
 Workers never see hourly rates or costs, theirs included, and the app never asks the API for them with a worker's session. Summary, Cash, Expenses and Inventory are for owners only: a worker gets neither the menu entries nor the routes (an address like `/cash` or `/inventory/count` takes them to their schedule) and the app never calls those endpoints with their session.
 
 **The schedule moved.** It used to be the owner's `/`; it is now `/schedule`, and `/` is the summary. Workers and admins keep their `/`.
 
-All roles have **Account**, for profile, password and language.
+**By plan.** What an owner sees depends on their plan (see the API's README, *Plans*). **Khronos** shows Schedule, Hours, Events, Team and Venue and zones, and the owner starts on the schedule: `/` takes them to `/schedule`. **Khronos Plus** adds Summary (back as the owner's `/`), Cash and Expenses. **Khronos Ultra** adds Inventory. A page outside the plan has neither its menu entry nor its route: its address takes the owner back to their start, and the app never calls its endpoints. The summary only reads the products (for its low-stock alert) on Ultra, and an expense created by receiving an order only links to the order on Ultra. Team shows how many active people the owner has across all their venues against the plan's limit, and turns off **Add person** when it is full. Account shows the owner's plan among the three. The rules are in `src/lib/plan.ts`; an API older than plans sends no `plan`, and the app then shows everything, as before. The admin picks the plan when creating an owner, and changes it from the owner's row on **Owners and venues**.
+
+All roles have **Account**, for profile, password and language; owners also see their plan there.
 
 ## Languages
 
@@ -58,7 +61,9 @@ return <PageHead title={t.schedule.title} sub={`${fmt.long(date)} · ${t.common.
 - Strings that take numbers or names are functions, so each language handles its own plurals and word order: `shifts: (n: number) => ...`.
 - Dates use the language's locale (`es-ES` or `en-GB`), a 24-hour clock and weeks that start on Monday.
 - The language is picked on the Account page and remembered in `localStorage`.
-- Messages written by the API are in English. The ones a person meets while clocking in and out (already clocked in, overlaps, more than 24 hours, and so on) and a few of the cash closing and expenses are matched exactly in `src/lib/apiMessages.ts` and shown in the current language; any other API message is shown as it comes. The 409s that screens act on (a reason needed to close, a day already closed, a closed till for a cash expense) are told apart by the `code` the API sends with them, and by their message only when it sends none; a coded refusal whose message the app does not know is still worded by its code. Errors the app detects itself (no connection, server down, too many attempts, wrong password at sign-in) are translated.
+- **Errors from the API are shown in the chosen language.** The API writes its main `message` in English, and parts of the app read that English to know what happened, so the translating happens here, in `src/lib/apiMessages.ts`: messages that never change are matched exactly; those with values in them (a date, an hour, a zone, a number of days) are matched by pattern and keep those values; a 404 names what was not found. The wording leaves out API details nobody can act on, such as an endpoint to call. A message the app does not know yet is shown as the API wrote it, so a new API message added there also needs its line in `apiMessages.ts` and its words in `serverErrors` in both dictionaries.
+- **Field messages** (the ones under each input, `fieldErrors`) come from the API already in the chosen language: every request sends it as `Accept-Language` (`src/api/client.ts`).
+- The 409s that screens act on (a reason needed to close, a day already closed, a closed till for a cash expense) are told apart by the `code` the API sends with them, and by their message only when it sends none; a coded refusal whose message the app does not know is still worded by its code. Errors the app detects itself (no connection, server down, too many attempts, wrong password at sign-in) are translated.
 
 ## How it maps to the API rules
 
@@ -121,19 +126,49 @@ Drinks and supplies, for the owner. Every screen has its own address under `/inv
 - **Receiving** starts from the ordered quantities; each cost starts as the line's or, without one, the product's, which is also the one the API uses when the field is left empty (it shows as the placeholder). Each line received above 0 comes in at that cost, which becomes the product's, and the line keeps it, so the line totals, the total and the expense agree; a line is left out of the total only when its product has no cost either. 0 is for what did not arrive: that line is marked "not arrived", its cost is disabled and sent as `null`. With every line at 0 there is nothing to receive (the API answers 409 `PURCHASE_ORDER_NOTHING_RECEIVED`): the screen says so before sending and offers to cancel the order. "Create the matching expense" (on by default, with bank transfer) records a "Stock and drinks" expense of the total received, dated the day it is received; it needs a total above 0. A cash expense on a day whose till is closed is refused by the API and nothing is received: the screen explains it and links to that day's till, as Expenses does. Once received, the page opens the order the API answered with, and the order links to that day's expenses.
 - **The expense of a received order** is that order's record of what was paid: Expenses says which order it came from, with a link, and it cannot be edited (409 `EXPENSE_FROM_PURCHASE_ORDER`), only deleted and entered again by hand; the order stays received with its stock.
 
+## Installing the app (PWA)
+
+The app can be installed on a phone or computer and opens in its own window, like a native app. Installing is done from the browser: **Install app** in Chrome or Edge on Android and desktop, **Share → Add to Home Screen** in Safari on iPhone.
+
+- **Manifest and icons.** `vite-plugin-pwa` writes `manifest.webmanifest` at build time from the settings in `vite.config.ts` (name, colours, `display: standalone`). The icons in `public/` (`pwa-*.png`, `maskable-icon-512x512.png`, `apple-touch-icon-180x180.png`, `favicon.ico`) come from `favicon.svg` through `pwa-assets.config.ts`, and are committed.
+- **Service worker.** `src/sw.ts` keeps the app's own files (JS, CSS, HTML, icons) so an installed app opens without waiting on the network, and answers any page load with `index.html` so `BrowserRouter` paths work. It never caches the API: every `/api` call goes to the server as before, so data is always live and nothing works offline.
+- **Updates.** When a new version has been deployed, the app downloads it in the background and a banner at the top offers **Update**, which reloads into it. **Later** keeps the running version until the app is next opened from scratch. The new version never takes over on its own, so nobody loses what they are typing (`src/components/UpdatePrompt.tsx`).
+- **Only in production builds.** The service worker is built by `npm run build`; `npm run dev` runs without it. Try it with `npm run build && npm run preview`. Browsers only allow service workers on HTTPS or `localhost`.
+- **Hosting.** Serve `sw.js` and `index.html` without a long cache, or browsers keep finding the old version. The hashed files in `assets/` can be cached forever.
+
+## In-app notifications
+
+Workers have an **Avisos** page (`/notifications`) with every change to their shifts and events from the last 90 days, newest first: new shifts and events, changes (before and now), cancellations and being taken off an event, with the reason.
+
+- The menu entry, and a bell on the phone's top bar, show how many are unread. The count is asked every minute and whenever the app comes back to the front; a push that arrives while the app is open refreshes it at once.
+- Unread notices are bolder, with a dot. Tapping one marks it read and opens the schedule; **Marcar todo como leído** marks them all. Older ones load with **Ver avisos anteriores**.
+- The API stores only the facts (the type and the shifts and events), and `src/lib/notices.ts` words them with the dictionaries, so the list follows the language chosen on the Account page.
+
+## Push notifications
+
+Workers can get their schedule notifications (new shifts and events, changes, cancellations) on their phone or computer, even with the app closed. The API sends them next to the emails; see "Push notifications" in the API's README for what is sent and when.
+
+- **Turning them on.** Account → **Notificaciones** → **Activar notificaciones**, on each device. Only workers see the card. The browser asks for permission after that tap, never on page load (browsers ignore or block a request that doesn't come from one). The card says why when they can't be turned on: the browser can't, the person blocked them for the site (only the browser's settings can undo that), or the server has no push keys.
+- **iPhone and iPad** only allow push in the app added to the Home Screen (iOS 16.4 or later). In Safari the card asks to add it first.
+- **What a tap does.** The service worker (`src/sw.ts`) shows the notification; a tap opens the list of notifications, bringing an open window forward and moving it there with the router, so nothing typed is lost, or opening the app there.
+- **Keeping the device on the list** (`src/lib/push.ts`). The API forgets every device on a password change and drops the ones the push service says are gone, so on each sign-in the app registers this device again, but only for the person who turned notifications on here (kept in `localStorage`, `khronos.push.user`). Someone else signing in on the same device doesn't inherit them.
+- **Signing out** with the menu button takes the device off the list and drops the browser's subscription, so whoever uses it next doesn't get this person's notifications. A session that simply expires keeps them: receiving a push doesn't need a session.
+- Like the service worker, push only works in a production build (`npm run build && npm run preview`, or deployed on HTTPS); with `npm run dev` the card says the browser can't receive them.
+
 ## Auth
 
-The app signs in with `POST /api/auth/login` and gets a JWT that is **valid for one hour**. It sends that token as `Authorization: Bearer ...` on every other call. The login request itself never carries a token.
+Signing in keeps the person signed in on that device until they sign out: closing the tab or the installed app, or restarting the phone, doesn't sign them out.
 
-- The token and its expiry time are kept in `sessionStorage`, so they are gone when the tab closes. The password is never stored.
-- Five minutes before the hour is up, a banner shows the end time and offers **Stay signed in**: the password gets a new token in place, so the screen and any unsaved input are kept. If nobody acts, a timer signs the user out when the hour is up.
-- A 401 from the API also signs out, for example when the token was revoked. When the API says the account is disabled, the login screen says so instead of "session ended".
-- If the stored session can't be checked because the server is unreachable or answers 5xx, the session is kept and a retry screen shows.
-- After too many sign-in attempts (429), the login button stays locked for as long as `Retry-After` says.
-- The Account page shows when the current session ends.
-- Changing the password revokes every earlier token on the server, this one included. The app signs in again with the new password right away, so the person stays signed in and other devices are signed out.
+- `POST /api/auth/login` gives an access token, valid for an hour, and a refresh token. The app sends the access token as `Authorization: Bearer ...` on every other call; the login request itself never carries one.
+- Both are kept in `localStorage` (`khronos.session`). The password is never stored.
+- A minute before the access token runs out, or on the first 401, the app swaps the refresh token for a new pair at `POST /api/auth/refresh` and sends the call again, so nobody notices. Calls that get a 401 at the same time wait for the same swap, and tabs take turns (Web Locks), because the API ends a session whose replaced token comes back later.
+- A tab picks up a pair another tab swapped, and signing out in one tab signs out the others.
+- The session ends when the API refuses the refresh token: the person signed out, their password was changed or reset, their account was deactivated, or the device went unused for the API's idle time (90 days by default). The login screen then says the session ended, or that the account is disabled.
+- **Sign out** tells the API to end that device's session (`POST /api/auth/logout`), forgets the stored tokens and drafts, and takes the device off the push notifications list.
+- If the server can't be reached, the session is kept and a retry screen shows; it tries again when the connection comes back. After too many sign-in attempts (429), the login button stays locked for as long as `Retry-After` says.
+- Changing the password ends every session on the server, this one included. The app signs in again with the new password right away, so the person stays signed in and other devices are signed out.
 
-There is no refresh token yet. The code that would change for one lives in `src/api/client.ts` and `src/auth/AuthContext.tsx`.
+The session code lives in `src/auth/AuthContext.tsx`, and the retry after a refresh in `src/api/client.ts`.
 
 ## Structure
 
@@ -141,9 +176,10 @@ There is no refresh token yet. The code that would change for one lives in `src/
 src/
 ├── api/          fetch client (JSON calls and authenticated downloads), DTO types, one function per endpoint
 ├── auth/         session handling
-├── components/   Board, shift, event and time entry dialogs, clock card, Now card, hours table, period picker, cash closing form, expense dialog, amount and quantity fields, summary chart, stock and supplier dialogs, inventory tabs and tags, shared UI, layout, error boundary
+├── components/   Board, shift, event and time entry dialogs, clock card, Now card, hours table, period picker, cash closing form, expense dialog, amount and quantity fields, summary chart, stock and supplier dialogs, inventory tabs and tags, shared UI, layout, error boundary, new-version banner
 ├── lib/          queries (TanStack Query), venue selection, date, time zone and period helpers, hours sorting, typed amounts, cash closing figures, summary comparisons, stock quantities, counts and order proposals, drafts kept in the tab, API messages, downloads, i18n/
 ├── pages/        owner/ (inventory/ holds the inventory's screens), worker/, admin/, Login, Account
+├── sw.ts         the service worker: the app's files, push notifications and taps on them
 ├── styles/       app.css (tokens, light and dark), and a test that checks it for what would widen a phone's page
 └── test/         helpers: a fake API answered by path, the app rendered with a stored session, inventory fixtures
 ```
@@ -159,6 +195,10 @@ On top of the original API, this version uses:
 | `POST /api/workers/with-user` `{ establishmentId, user: { username, password, firstName, lastName, phoneNumber, email } }` → `{ user, worker }` | Adding a person on Team in one transaction |
 | `PUT /api/workers/{userId}/active` `{ active }` → `WorkerResponse` | Deactivate and reactivate |
 | `PUT /api/users/{id}/password/reset` `{ newPassword }` → 204 | Reset password on Team and on the admin page |
+| `UserResponse.plan` (`BASIC`, `PLUS`, `ULTRA`; `null` unless an owner) | Which menu entries and routes the owner gets |
+| `GET /api/users/{id}/plan` → `{ plan, maxActiveWorkers, activeWorkers, features }` | The plan's limit on Team and the plan on Account |
+| `POST /api/users/create?role=OWNER&plan=…`, `PUT /api/users/{id}/plan` `{ plan }` | Picking and changing an owner's plan on the admin page |
+| `409 WORKER_LIMIT_REACHED`, `403 PLAN_FEATURE_UNAVAILABLE` | Worded in the app's language (`planErrors`) |
 | `GET /api/users/establishment/{establishmentId}` → `UserResponse[]` | Names of the venue's staff, in one request |
 | `GET /api/worker-events/establishment/{establishmentId}?from&to` → `WorkerEventResponse[]` | Assignments for the Schedule and Events pages, in one request |
 | `POST /api/worker-shifts/with-events` `{ shifts, assignments }` → `{ shifts, assignments }` | Adding shifts and putting the people on the events they cover, in one transaction and one email per person |
