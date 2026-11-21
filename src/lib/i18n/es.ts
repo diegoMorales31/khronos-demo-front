@@ -493,6 +493,13 @@ export const es = {
     noUpcomingBody: 'Los turnos nuevos aparecerán aquí y recibirás un aviso por cada uno.',
     eventsDuring: (n: number) => `${count(n, 'evento', 'eventos')} durante este turno`,
   },
+  eventDetails: {
+    yourShift: 'Tu turno',
+    onEvent: 'En este evento',
+    onlyYou: 'Solo tú',
+    youAnd: (n: number) => `Tú y ${count(n, 'persona más', 'personas más')}`,
+    readOnly: 'Solo tu encargado puede cambiar el evento. Si cambia, te llegará un aviso.',
+  },
   hours: {
     title: 'Horas',
     sub: 'Horas planificadas frente a trabajadas, puntualidad y coste de personal de cada persona.',

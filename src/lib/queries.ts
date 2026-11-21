@@ -34,6 +34,7 @@ export const keys = {
   events: (venueId: number, range: DateRange) => ['events', venueId, ...rangeKey(range)] as const,
   assignments: (venueId: number, range: DateRange) => ['assignments', 'venue', venueId, ...rangeKey(range)] as const,
   workerAssignments: (workerId: number) => ['assignments', 'worker', workerId] as const,
+  eventAssignments: (eventId: number) => ['assignments', 'event', eventId] as const,
   myOpenEntry: () => ['time-entries', 'me', 'open'] as const,
   openEntries: (venueId: number) => ['time-entries', 'open', venueId] as const,
   workerEntries: (workerId: number, query: TimeEntryQuery) =>

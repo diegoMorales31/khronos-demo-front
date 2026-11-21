@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { Pencil, Plus, Trash2, X } from 'lucide-react'
 import { ApiError } from '../api/client'
 import { api } from '../api/endpoints'
 import type { Assignment, EventInput, KEvent, Shift, Zone } from '../api/types'
 import { useFmt, useT } from '../lib/i18n'
-import { useInvalidate, useShifts, type StaffMember } from '../lib/queries'
+import { keys, useInvalidate, useShifts, type StaffMember } from '../lib/queries'
 import { addDays, eventDate, eventTime, fromMinutes, minutes, shiftCovers, toDateTime, zonedToday } from '../lib/time'
 import { Avatar, Button, ConfirmDialog, Dialog, Drawer, ErrorNote, Field, ShiftTimes, errorMessage, useToast } from './ui'
 import type { ShiftDraft } from './ShiftDialogs'
@@ -243,6 +243,63 @@ export function EventDrawer({
           ))}
         </section>
       )}
+    </Drawer>
+  )
+}
+
+/**
+ * What a worker sees of an event they are on: its details, their shift and how many people are
+ * on it, with nothing to change. The API only lets the owner edit events or assignments, and a
+ * worker gets ids for the rest of the people on it, not names, so they are counted, not listed.
+ */
+export function EventDetailsDrawer({
+  event,
+  shift,
+  timeZone,
+  onClose,
+}: {
+  event: KEvent
+  /** The worker's own shift covering the event */
+  shift: Shift
+  /** The venue's, which says what today is */
+  timeZone: string
+  onClose: () => void
+}) {
+  const t = useT()
+  const fmt = useFmt()
+  const onIt = useQuery({
+    queryKey: keys.eventAssignments(event.id),
+    queryFn: () => api.assignments.byEvent(event.id),
+  })
+  const others = (onIt.data?.length ?? 1) - 1
+
+  return (
+    <Drawer
+      title={event.title}
+      sub={`${fmt.relative(eventDate(event.dateTime), zonedToday(timeZone))} · ${eventTime(event.dateTime)} · ${event.zoneName}`}
+      onClose={onClose}
+    >
+      <dl className="kv">
+        <dt>{t.eventDrawer.guests}</dt>
+        <dd className="num">{event.peopleNumber}</dd>
+        {event.description && (
+          <>
+            <dt>{t.eventDrawer.notes}</dt>
+            <dd style={{ whiteSpace: 'pre-line' }}>{event.description}</dd>
+          </>
+        )}
+        <dt>{t.eventDetails.yourShift}</dt>
+        <dd className="mono">
+          <ShiftTimes startTime={shift.startTime} endTime={shift.endTime} />
+        </dd>
+        <dt>{t.eventDetails.onEvent}</dt>
+        <dd aria-busy={onIt.isLoading || undefined}>
+          {onIt.isLoading ? '…' : onIt.error ? '—' : others > 0 ? t.eventDetails.youAnd(others) : t.eventDetails.onlyYou}
+        </dd>
+      </dl>
+      <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+        {t.eventDetails.readOnly}
+      </p>
     </Drawer>
   )
 }

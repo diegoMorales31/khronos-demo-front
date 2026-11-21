@@ -2998,6 +2998,29 @@ a {
   text-underline-offset: 2px;
 }
 
+/* An event under a worker's shift: the whole line opens its details */
+.event-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 12px;
+  width: 100%;
+  margin: 0 -8px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  box-sizing: content-box;
+}
+
+.event-line:hover {
+  background: var(--raised);
+}
+
 .stock-filters .check {
   height: 36px;
 }

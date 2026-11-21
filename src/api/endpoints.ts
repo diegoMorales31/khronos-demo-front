@@ -144,6 +144,8 @@ export const api = {
     byEstablishment: (establishmentId: number, range?: DateRange) =>
       request<Assignment[]>('GET', `/worker-events/establishment/${establishmentId}${rangeQuery(range)}`),
     byWorker: (workerId: number) => request<Assignment[]>('GET', `/worker-events/worker/${workerId}`),
+    /** Everyone on one event; a worker of the venue may read it too, but only gets ids, no names */
+    byEvent: (eventId: number) => request<Assignment[]>('GET', `/worker-events/event/${eventId}`),
     create: (pairs: { workerId: number; eventId: number }[]) => request<Assignment[]>('POST', '/worker-events', pairs),
     remove: (id: number) => request<void>('DELETE', `/worker-events/${id}`),
   },

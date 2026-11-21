@@ -468,6 +468,13 @@ export const en: Messages = {
     noUpcomingBody: 'New shifts show up here, and you get a notification for each one.',
     eventsDuring: (n: number) => `${count(n, 'event')} during this shift`,
   },
+  eventDetails: {
+    yourShift: 'Your shift',
+    onEvent: 'On this event',
+    onlyYou: 'Just you',
+    youAnd: (n: number) => `You and ${count(n, 'other person', 'other people')}`,
+    readOnly: 'Only your manager can change the event. If it changes, you get a notification.',
+  },
   hours: {
     title: 'Hours',
     sub: 'Planned against worked hours, punctuality and staff cost for each person.',

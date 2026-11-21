@@ -234,6 +234,83 @@ describe('clocking in from the phone', () => {
   })
 })
 
+describe('the events a worker is on', () => {
+  it('opens an event from its shift with its details, how many are on it, and nothing to change', async () => {
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date())
+    const tomorrow = addDays(today, 1)
+    const dinner = {
+      id: 3,
+      title: 'Cena de empresa',
+      dateTime: `${tomorrow}T20:00:00`,
+      zoneId: 7,
+      zoneName: 'Sala',
+      peopleNumber: 40,
+      establishmentId: 1,
+      description: 'Menú cerrado.\nTarta a las 23:00.',
+    }
+    const calls = workerApi((call) => {
+      if (call.path === '/time-entries/me/open') return noContent()
+      if (call.path.startsWith('/worker-shifts/worker/5?from=')) {
+        return json(200, [
+          { id: 8, workerId: 5, zoneId: 7, date: tomorrow, startTime: '18:00:00', endTime: '23:30:00', endsNextDay: false, durationMinutes: 330 },
+        ])
+      }
+      if (call.path === '/worker-events/worker/5') return json(200, [{ id: 30, workerId: 5, eventId: 3 }])
+      if (call.path.startsWith('/events/establishment/1')) return json(200, [dinner])
+      if (call.path === '/worker-events/event/3') {
+        return json(200, [
+          { id: 30, workerId: 5, eventId: 3 },
+          { id: 31, workerId: 6, eventId: 3 },
+          { id: 32, workerId: 9, eventId: 3 },
+        ])
+      }
+    })
+    renderApp('/')
+
+    fireEvent.click(await screen.findByRole('button', { name: /Cena de empresa/ }))
+    const drawer = await screen.findByRole('dialog', { name: 'Cena de empresa' })
+    expect(within(drawer).getByText('Mañana · 20:00 · Sala')).toBeTruthy()
+    expect(within(drawer).getByText('40')).toBeTruthy()
+    expect(within(drawer).getByText(/Menú cerrado\./).textContent).toBe('Menú cerrado.\nTarta a las 23:00.')
+    expect(within(drawer).getByText('18:00–23:30')).toBeTruthy()
+    // Counted, not named: the API gives a worker the others' ids only
+    expect(await within(drawer).findByText('Tú y 2 personas más')).toBeTruthy()
+    expect(within(drawer).getByText(/Solo tu encargado puede cambiar el evento/)).toBeTruthy()
+    // Only the close button: nothing to edit, delete or reassign
+    expect(within(drawer).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Cerrar'])
+    expect(calls.every((c) => c.method === 'GET')).toBe(true)
+
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Cerrar' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('says it is just them when nobody else is on the event', async () => {
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date())
+    const tomorrow = addDays(today, 1)
+    workerApi((call) => {
+      if (call.path === '/time-entries/me/open') return noContent()
+      if (call.path.startsWith('/worker-shifts/worker/5?from=')) {
+        return json(200, [
+          { id: 8, workerId: 5, zoneId: 7, date: tomorrow, startTime: '18:00:00', endTime: '23:30:00', endsNextDay: false, durationMinutes: 330 },
+        ])
+      }
+      if (call.path === '/worker-events/worker/5') return json(200, [{ id: 30, workerId: 5, eventId: 3 }])
+      if (call.path.startsWith('/events/establishment/1')) {
+        return json(200, [
+          { id: 3, title: 'Brindis', dateTime: `${tomorrow}T19:00:00`, zoneId: 7, zoneName: 'Sala', peopleNumber: 12, establishmentId: 1, description: null },
+        ])
+      }
+      if (call.path === '/worker-events/event/3') return json(200, [{ id: 30, workerId: 5, eventId: 3 }])
+    })
+    renderApp('/')
+
+    fireEvent.click(await screen.findByRole('button', { name: /Brindis/ }))
+    const drawer = await screen.findByRole('dialog', { name: 'Brindis' })
+    expect(await within(drawer).findByText('Solo tú')).toBeTruthy()
+    expect(within(drawer).queryByText('Notas')).toBeNull()
+  })
+})
+
 describe('My hours', () => {
   it('lists the days of the period with their status, corrections and history, and never asks for costs', async () => {
     const corrected = entry({
