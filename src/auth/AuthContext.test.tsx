@@ -247,6 +247,67 @@ describe('staying signed in', () => {
     expect(stored()).toMatchObject({ token: 'new-token', refreshToken: 'new-refresh' })
   })
 
+  it('switches to the person who signed in in another tab, instead of acting as them under the old name', async () => {
+    const base64url = (value: object) => btoa(JSON.stringify(value)).replace(/=+$/, '')
+    const jwt = (sub: number) => `${base64url({ alg: 'HS256' })}.${base64url({ sub: String(sub) })}.signature`
+    const worker = { ...admin, id: 5, username: 'lucia', firstName: 'Lucía', role: 'WORKER' }
+    sessionStorage.setItem('khronos.stockCount.1', 'half typed by Ana')
+    localStorage.setItem(
+      'khronos.session',
+      JSON.stringify({ token: jwt(1), expiresAt: Date.now() + 30 * 60_000, refreshToken: 'ana-refresh' }),
+    )
+    mockFetch((path, init) => {
+      const asWorker = bearer(init) === `Bearer ${jwt(5)}`
+      if (path === '/users/me') return json(200, asWorker ? worker : admin)
+      if (path === '/workers/5') return json(200, { userId: 5, establishmentId: 1, isActive: true })
+      if (path === '/establishments/1') return json(200, { id: 1, name: 'La Terraza', address: 'Calle 1', timeZone: 'Europe/Madrid' })
+      if (path === '/time-entries/me/open') return new Response(null, { status: 204 })
+      return json(200, [])
+    })
+    renderApp()
+    expect(await screen.findByRole('heading', { name: 'Propietarios y locales' })).toBeTruthy()
+
+    // Another tab signs in as Lucía: the browser's one session is now hers
+    const theirs = JSON.stringify({ token: jwt(5), expiresAt: Date.now() + 60 * 60_000, refreshToken: 'lucia-refresh' })
+    localStorage.setItem('khronos.session', theirs)
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key: 'khronos.session', newValue: theirs }))
+    })
+
+    expect(await screen.findByRole('heading', { name: 'Mi horario' })).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'Propietarios y locales' })).toBeNull()
+    expect(stored()).toMatchObject({ refreshToken: 'lucia-refresh' })
+    expect(sessionStorage.getItem('khronos.stockCount.1')).toBeNull()
+  })
+
+  it('stays on the page when another tab only swapped the same person’s tokens', async () => {
+    const base64url = (value: object) => btoa(JSON.stringify(value)).replace(/=+$/, '')
+    const jwt = (sub: number, n: number) => `${base64url({ alg: 'HS256' })}.${base64url({ sub: String(sub), n })}.signature`
+    localStorage.setItem(
+      'khronos.session',
+      JSON.stringify({ token: jwt(1, 1), expiresAt: Date.now() + 30 * 60_000, refreshToken: 'first-refresh' }),
+    )
+    const meCalls: (string | undefined)[] = []
+    mockFetch((path, init) => {
+      if (path === '/users/me') {
+        meCalls.push(bearer(init))
+        return json(200, admin)
+      }
+      return json(200, [])
+    })
+    renderApp()
+    expect(await screen.findByRole('heading', { name: 'Propietarios y locales' })).toBeTruthy()
+
+    const swapped = JSON.stringify({ token: jwt(1, 2), expiresAt: Date.now() + 60 * 60_000, refreshToken: 'second-refresh' })
+    localStorage.setItem('khronos.session', swapped)
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key: 'khronos.session', newValue: swapped }))
+    })
+
+    expect(screen.getByRole('heading', { name: 'Propietarios y locales' })).toBeTruthy()
+    expect(meCalls).toHaveLength(1)
+  })
+
   it('tells the API to end the session on sign-out', async () => {
     storeSession()
     const calls: { path: string; body: unknown }[] = []
