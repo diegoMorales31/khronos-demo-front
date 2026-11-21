@@ -283,7 +283,7 @@ class AssignAfterSaveError extends Error {
 /**
  * Creates several events in one request, or edits one when an event is passed in. New events can
  * be given staff right away: each person picked is put on the events their shifts cover, all in one
- * request after the events are saved, so they get a single email listing every one.
+ * request after the events are saved, so they get a single notification listing every one.
  */
 export function EventFormDialog({
   zones,

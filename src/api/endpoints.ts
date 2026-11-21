@@ -126,7 +126,7 @@ export const api = {
     byWorker: (workerId: number, range?: DateRange) =>
       request<Shift[]>('GET', `/worker-shifts/worker/${workerId}${rangeQuery(range)}`),
     create: (input: ShiftInput[]) => request<Shift[]>('POST', '/worker-shifts', input),
-    /** Shifts and the events to put people on, saved together; each person gets one email with both */
+    /** Shifts and the events to put people on, saved together; each person gets one notification with both */
     createWithEvents: (input: { shifts: ShiftInput[]; assignments: { workerId: number; eventId: number }[] }) =>
       request<{ shifts: Shift[]; assignments: Assignment[] }>('POST', '/worker-shifts/with-events', input),
     update: (id: number, input: ShiftInput) => request<Shift>('PUT', `/worker-shifts/${id}`, input),

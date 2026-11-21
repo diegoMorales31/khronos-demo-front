@@ -52,7 +52,7 @@ export interface ShiftDraft {
  * Schedules several people on several days in one go. The API saves the batch in a single
  * transaction, so if one shift clashes nothing is saved and the failing row is pointed out.
  * The people can also be put on the events the new shift covers, in the same request, so each
- * gets one email with their shifts and events.
+ * gets one notification with their shifts and events.
  */
 export function ShiftBatchDialog({
   staff,

@@ -98,7 +98,6 @@ export const es = {
       WorkerShift: 'el turno',
       WorkerEvent: 'la asignación',
       WorkerRate: 'la tarifa',
-      EmailLog: 'el correo',
       Notification: 'el aviso',
       other: 'lo que buscabas',
     },
@@ -296,7 +295,7 @@ export const es = {
     tooLong: 'Un turno puede durar 16 horas como máximo',
     preview: 'Vista previa',
     events: 'Asignar también a eventos',
-    eventsHint: 'Solo los que cubre el turno. Cada persona recibe un solo email con sus turnos y eventos.',
+    eventsHint: 'Solo los que cubre el turno. Cada persona recibe un solo aviso con sus turnos y eventos.',
     noEvents: 'No hay eventos en esa zona durante el turno',
     loadingEvents: 'Buscando eventos…',
     addedWithEvents: (shifts: number, assignments: number) =>
@@ -311,7 +310,7 @@ export const es = {
     removeConfirm: 'Quitar turno',
     removed: 'Turno quitado',
     removeBody: (name: string | null) =>
-      `${name ?? 'Esta persona'} recibirá un email y dejará de estar en los eventos que cubría este turno.`,
+      `${name ?? 'Esta persona'} recibirá un aviso y dejará de estar en los eventos que cubría este turno.`,
     person: 'Persona',
     date: 'Fecha',
   },
@@ -359,7 +358,7 @@ export const es = {
   eventForm: {
     editTitle: 'Editar evento',
     newTitle: 'Nuevos eventos',
-    editSub: 'Avisamos por email a quien esté asignado. Si su turno ya no cubre la nueva hora, se le quita del evento.',
+    editSub: 'Avisamos a quien esté asignado. Si su turno ya no cubre la nueva hora, se le quita del evento.',
     newSub: 'Añade uno o varios. Se guardan juntos: si uno tiene un problema, no se guarda ninguno.',
     updated: 'Evento actualizado',
     added: (n: number) => (n === 1 ? '1 evento añadido' : `${n} eventos añadidos`),
@@ -378,7 +377,7 @@ export const es = {
     notesPlaceholder: 'Menú cerrado, 2 mesas vegetarianas',
     removeRow: 'Quitar fila',
     assignTo: 'Asignar a',
-    assignHint: 'Opcional. Cada persona queda en los eventos que cubre su turno y recibe un solo email con todos.',
+    assignHint: 'Opcional. Cada persona queda en los eventos que cubre su turno y recibe un solo aviso con todos.',
     checkingShifts: 'Comprobando turnos…',
     nobodyActive: 'No hay personal activo en este local',
     /** On a person's chip: how many of the form's events their shifts cover */
@@ -407,7 +406,7 @@ export const es = {
       `${count(active, 'activo', 'activos')}${inactive ? `, ${count(inactive, 'inactivo', 'inactivos')}` : ''}`,
     addPerson: 'Añadir persona',
     emptyTitle: 'Todavía no hay nadie en el equipo',
-    emptyBody: 'Cada persona tiene su propio acceso para ver sus turnos y recibe un email cada vez que cambia su horario.',
+    emptyBody: 'Cada persona tiene su propio acceso para ver sus turnos y recibe un aviso cada vez que cambia su horario.',
     name: 'Nombre',
     contact: 'Contacto',
     status: 'Estado',
@@ -428,7 +427,7 @@ export const es = {
     addSub: 'Entrará con este usuario y esta contraseña. Dáselos en persona: Khronos no envía contraseñas.',
     addSubmit: 'Añadir al equipo',
     added: (firstName: string) => `${firstName} ya está en el equipo`,
-    emailHint: 'Aquí le llegan los cambios de horario',
+    emailHint: 'Su correo de contacto',
     editTitle: (name: string) => `Editar a ${name}`,
     saved: 'Guardado',
     /** The plan's limit counts the active people of every venue of the owner */
@@ -470,7 +469,7 @@ export const es = {
     deleteConfirm: 'Eliminar zona',
     deleted: (name: string) => `Zona «${name}» eliminada`,
     deleteBodyAhead: (shifts: number, events: number) =>
-      `También se eliminan todos sus turnos y eventos, incluidos ${count(shifts, 'turno próximo', 'turnos próximos')} y ${count(events, 'evento próximo', 'eventos próximos')}. Se avisa por email a quien esté en esos eventos. No se puede deshacer.`,
+      `También se eliminan todos sus turnos y eventos, incluidos ${count(shifts, 'turno próximo', 'turnos próximos')} y ${count(events, 'evento próximo', 'eventos próximos')}. Se avisa a quien esté en esos eventos. No se puede deshacer.`,
     deleteBody: 'También se eliminan los turnos y eventos pasados que tenga registrados. No se puede deshacer.',
   },
   timeZone: {
@@ -488,10 +487,10 @@ export const es = {
     nothingPlanned: 'Nada planificado todavía',
     hoursThisWeek: 'Horas esta semana',
     eventsAhead: 'Eventos por delante',
-    eventsAheadHint: 'Te avisamos por email si alguno cambia',
+    eventsAheadHint: 'Te avisamos si alguno cambia',
     noUpcoming: 'Todavía no tienes turnos',
     noPast: 'No hay turnos pasados',
-    noUpcomingBody: 'Los turnos nuevos aparecerán aquí y recibirás un email por cada uno.',
+    noUpcomingBody: 'Los turnos nuevos aparecerán aquí y recibirás un aviso por cada uno.',
     eventsDuring: (n: number) => `${count(n, 'evento', 'eventos')} durante este turno`,
   },
   hours: {
@@ -1535,12 +1534,12 @@ export const es = {
     enabled: 'Notificaciones activadas en este dispositivo',
     disabled: 'Notificaciones desactivadas en este dispositivo',
     state: {
-      off: 'Recibe en este dispositivo tus turnos y eventos nuevos, sus cambios y cancelaciones, también con la app cerrada. El correo te sigue llegando igual.',
+      off: 'Recibe en este dispositivo tus turnos y eventos nuevos, sus cambios y cancelaciones, también con la app cerrada. Además, los tienes en Avisos.',
       on: 'Este dispositivo recibe tus avisos de turnos y eventos.',
       denied: 'Has bloqueado las notificaciones de Khronos en este navegador. Permítelas en los ajustes del navegador y vuelve aquí para activarlas.',
       install: 'En iPhone y iPad, primero añade Khronos a la pantalla de inicio (Compartir → Añadir a pantalla de inicio) y actívalas desde la app.',
-      unavailable: 'Las notificaciones no están disponibles en este servidor. Te seguirán llegando por correo.',
-      unsupported: 'Este navegador no puede recibir notificaciones. Te seguirán llegando por correo.',
+      unavailable: 'Las notificaciones push no están disponibles en este servidor. Seguirás viéndolas en Avisos.',
+      unsupported: 'Este navegador no puede recibir notificaciones push. Seguirás viéndolas en Avisos.',
     },
   },
   crash: {
