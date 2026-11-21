@@ -16,7 +16,7 @@ The interface is in **Spanish (Spain) by default**, with English as an option.
 
 3. Open http://localhost:5173 and sign in with an API user.
 
-The API has no CORS config, so in development Vite proxies every `/api` call to the backend. Point the proxy elsewhere with `KHRONOS_API_URL=http://host:port npm run dev`. For a production build served from another origin, set `VITE_API_URL` at build time and enable CORS on the API, exposing the `Retry-After` and `Content-Disposition` headers. Both variables are documented in `.env.example`; copy it to `.env.local` to set them.
+In development Vite proxies every `/api` call to the backend, so no CORS is needed. Point the proxy elsewhere with `KHRONOS_API_URL=http://host:port npm run dev`. For a production build served from another origin, set `VITE_API_URL` at build time and enable CORS on the API, exposing the `Retry-After` and `Content-Disposition` headers. Both variables are documented in `.env.example`; copy it to `.env.local` to set them.
 
 | Script | What it does |
 |---|---|
@@ -26,10 +26,22 @@ The API has no CORS config, so in development Vite proxies every `/api` call to 
 | `npm run lint` | ESLint, with no warnings allowed |
 | `npm test` | Unit and component tests (Vitest, jsdom, Testing Library) |
 | `npm run generate-pwa-assets` | Regenerates the install icons in `public/` from `favicon.svg` (only needed when the mark changes) |
+| `npm run deploy` | Builds and deploys to Cloudflare (see [Deploying](#deploying)) |
 
 `.github/workflows/ci.yml` runs `npm ci`, lint, typecheck, test and build on pushes to `main` and `dev` and on pull requests.
 
 **Lint and TypeScript 7.** typescript-eslint does not support TypeScript 7 yet, so ESLint parses TS/TSX with Babel's TypeScript syntax plugin. It runs the core recommended rules and the React hooks rules; types, unused variables and undefined names are left to `tsc`. When typescript-eslint supports TypeScript 7, swap the parser in `eslint.config.js`.
+
+## Deploying
+
+The app runs on Cloudflare Workers as static assets, Worker `khronos-demo-front`: https://khronos-demo-front.dmorgal31.workers.dev. `cloudflare.config.ts` turns on the SPA fallback (`notFoundHandling: "single-page-application"`), so reloading any route serves `index.html` instead of a 404. The API is on Fly.io (see the [API's README](../khronos-demo/README.md#deploying-to-flyio)).
+
+```bash
+cf auth login                                                   # once
+VITE_API_URL=https://unfurling-moonrise-5750.fly.dev npm run deploy
+```
+
+`VITE_API_URL` is read when the app is built, not when it runs: deploying without it builds an app that calls `/api` on its own origin, where nothing answers. `cf deploy` runs `vite build`, not the `build` script, so run `npm run typecheck` first. It writes its build to `.cloudflare/`, which Git and ESLint ignore. The API lets this origin in through `CORS_ALLOWED_ORIGINS`; a new domain for the app needs adding there too.
 
 ## What each role sees
 

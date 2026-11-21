@@ -3,6 +3,8 @@ import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 
+import { cloudflare } from '@cloudflare/vite-plugin'
+
 // The API has no CORS config, so in development every /api call goes through this proxy
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
@@ -36,6 +38,7 @@ export default defineConfig(({ mode }) => {
         },
         injectManifest: { globPatterns: ['**/*.{js,css,html,svg,png,ico}'] },
       }),
+      cloudflare(),
     ],
     server: {
       port: 5173,
