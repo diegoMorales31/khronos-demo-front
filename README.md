@@ -4,6 +4,31 @@ React app for the [Khronos API](../khronos-demo). Owners of small venues use it 
 
 The interface is in **Spanish (Spain) by default**, with English as an option.
 
+## Screenshots
+
+Taken with sample data (a made-up restaurant, Casa Lucía, and its staff), in Spanish.
+
+**Owner, on a computer**
+
+| | |
+|---|---|
+| ![Summary: sales, expenses, staff cost and margin for the week, with what needs doing](docs/screenshots/owner-summary.png) | ![Schedule: today's board by zone, with the shifts, an event pin and who is clocked in](docs/screenshots/owner-schedule.png) |
+| **Summary**: the week's sales, expenses, staff cost and margin, and what needs doing | **Schedule**: the day's board by zone, events pinned at their time, who is in now |
+| ![Events: upcoming events by day, with who is on each](docs/screenshots/owner-events.png) | ![Hours: planned against worked hours, punctuality and cost per person](docs/screenshots/owner-hours.png) |
+| **Events**: upcoming and past, and who is on each one | **Hours**: planned against worked hours, punctuality and staff cost per person |
+| ![Cash: the day's cash closing and the closings of the period](docs/screenshots/owner-cash.png) | ![Inventory: stock value, low stock and each product with its quick actions](docs/screenshots/owner-inventory.png) |
+| **Cash**: the day's closing and the period's closings | **Inventory**: stock, what is low, and quick stock in, waste, usage and adjustment |
+
+**Worker, on a phone**
+
+<p>
+  <img src="docs/screenshots/worker-schedule.png" alt="My schedule: clocked in since 18:05, the current shift with its notes and tonight's event" width="260">
+  <img src="docs/screenshots/worker-hours.png" alt="My hours: the week's planned and worked hours, today first" width="260">
+  <img src="docs/screenshots/worker-notifications.png" alt="Notifications: a new shift and event, a global event and a changed shift with its notes" width="260">
+</p>
+
+**My schedule** (clocking in and out, the shifts ahead with their notes and events), **My hours** (the day closest to today first) and **Avisos**, the notifications.
+
 ## Running locally
 
 1. Start the API (`khronos-demo`) on `http://localhost:8080`. This version of the app needs an API that includes the endpoints listed in [API endpoints this app needs](#api-endpoints-this-app-needs).
