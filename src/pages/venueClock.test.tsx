@@ -25,7 +25,7 @@ const SATURDAY = '2026-11-21'
 const NEAR_MIDNIGHT = '2026-11-20T23:30:00Z'
 
 function event(id: number, title: string, dateTime: string): KEvent {
-  return { id, title, dateTime, zoneId: 7, zoneName: 'Sala', peopleNumber: 40, establishmentId: 1, description: null }
+  return { id, title, dateTime, zoneId: 7, zoneName: 'Sala', global: false, peopleNumber: 40, establishmentId: 1, description: null }
 }
 
 /** The owner's venue with one zone, Lucía on the team and no shifts; `events` answer every range */

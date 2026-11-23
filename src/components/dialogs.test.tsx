@@ -82,6 +82,7 @@ describe('ShiftBatchDialog with events', () => {
     dateTime: `${day}T${time}:00`,
     zoneId: 7,
     zoneName: 'Sala',
+    global: false,
     peopleNumber: 40,
     establishmentId: 1,
     description: null,
@@ -192,6 +193,7 @@ describe('EventDrawer', () => {
     dateTime: `${day}T23:30:00`,
     zoneId: 7,
     zoneName: 'Sala',
+    global: false,
     peopleNumber: 80,
     establishmentId: 1,
     description: null,
@@ -317,6 +319,7 @@ describe('EventFormDialog', () => {
   function stubApi(assignStatus = 201) {
     const assignments: unknown[] = []
     const eventPosts: unknown[] = []
+    const globalPosts: { url: string; body: unknown }[] = []
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -324,6 +327,11 @@ describe('EventFormDialog', () => {
         const json = (body: unknown, status = 200) =>
           new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
         if (url.includes('/worker-shifts/owner/')) return json(shifts)
+        if (url.includes('/events/establishment/') && init?.method === 'POST') {
+          const sent = JSON.parse(String(init.body)) as object[]
+          globalPosts.push({ url, body: sent })
+          return json(sent.map((e, i) => ({ ...e, id: 201 + i, zoneId: null, zoneName: null, global: true, establishmentId: 1 })), 201)
+        }
         if (url.endsWith('/events') && init?.method === 'POST') {
           const sent = JSON.parse(String(init.body)) as object[]
           eventPosts.push(sent)
@@ -336,12 +344,13 @@ describe('EventFormDialog', () => {
         return json([])
       }),
     )
-    return { assignments, eventPosts }
+    return { assignments, eventPosts, globalPosts }
   }
 
   async function fillTwoEvents() {
     wrap(
       <EventFormDialog
+        venueId={1}
         zones={zones}
         defaultDate={day}
         timeZone={timeZone}
@@ -399,6 +408,28 @@ describe('EventFormDialog', () => {
     expect(screen.queryByRole('button', { name: 'Añadir 2 eventos' })).toBeNull()
     expect(screen.getByText('Cerrar', { selector: '.dialog-foot button' })).toBeTruthy()
     expect(eventPosts).toHaveLength(1)
+  })
+
+  it('creates global events for the venue, without a zone, and a shift in any zone covers them', async () => {
+    const { assignments, eventPosts, globalPosts } = stubApi()
+    await fillTwoEvents()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Todas las zonas' }))
+    expect(screen.queryByLabelText('Zona')).toBeNull()
+    expect(screen.getByRole('button', { name: /Lucía Romero/ }).textContent).toContain('Los 2')
+
+    fireEvent.click(screen.getByRole('button', { name: /Lucía Romero/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Añadir 2 eventos' }))
+
+    await waitFor(() => expect(assignments).toHaveLength(1))
+    expect(eventPosts).toHaveLength(0)
+    expect(globalPosts).toHaveLength(1)
+    expect(globalPosts[0].url).toContain('/events/establishment/1')
+    expect((globalPosts[0].body as object[]).every((e) => !('zoneId' in e))).toBe(true)
+    expect(assignments[0]).toEqual([
+      { workerId: 1, eventId: 201 },
+      { workerId: 1, eventId: 202 },
+    ])
   })
 })
 

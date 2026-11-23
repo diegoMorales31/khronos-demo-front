@@ -12,6 +12,7 @@ import type {
   Establishment,
   EstablishmentInput,
   EventInput,
+  GlobalEventInput,
   Expense,
   ExpenseInput,
   ExpenseQuery,
@@ -137,6 +138,11 @@ export const api = {
       request<KEvent[]>('GET', `/events/establishment/${id}${rangeQuery(range)}`),
     create: (input: EventInput[]) => request<KEvent[]>('POST', '/events', input),
     update: (id: number, input: EventInput) => request<KEvent>('PUT', `/events/${id}`, input),
+    /** Global events, in every zone of the venue; saved all or nothing, like create */
+    createGlobal: (establishmentId: number, input: GlobalEventInput[]) =>
+      request<KEvent[]>('POST', `/events/establishment/${establishmentId}`, input),
+    /** Makes the event global, or edits one that already is */
+    updateGlobal: (id: number, input: GlobalEventInput) => request<KEvent>('PUT', `/events/${id}/global`, input),
     remove: (id: number) => request<void>('DELETE', `/events/${id}`),
   },
   assignments: {

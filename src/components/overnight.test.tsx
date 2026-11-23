@@ -153,6 +153,7 @@ describe('Board past midnight', () => {
     dateTime: `${saturday}T01:00:00`,
     zoneId: 7,
     zoneName: 'Sala',
+    global: false,
     peopleNumber: 40,
     establishmentId: 1,
     description: null,

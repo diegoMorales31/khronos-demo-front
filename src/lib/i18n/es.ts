@@ -6,6 +6,8 @@ import { count } from './count'
 
 export const es = {
   common: {
+    /** Where a global event takes place: every zone of the venue */
+    allZones: 'Todas las zonas',
     cancel: 'Cancelar',
     save: 'Guardar',
     close: 'Cerrar',
@@ -351,6 +353,7 @@ export const es = {
     /** A batch failed on one person: their name, then the API's reason */
     failedFor: (name: string, message: string) => `${name}: ${message}`,
     nobodyElse: (zone: string, time: string) => `Nadie más tiene turno en ${zone} a las ${time}`,
+    nobodyElseAnyZone: (time: string) => `Nadie más tiene turno a las ${time}`,
     assign: 'Asignar',
     notOnShift: 'Sin turno',
     addShift: 'Darle un turno',
@@ -371,6 +374,9 @@ export const es = {
     starts: 'Empieza',
     startsHint: 'El personal necesita un turno que esté en marcha a esta hora',
     zone: 'Zona',
+    where: 'Dónde',
+    inOneZone: 'En una zona',
+    allZonesHint: 'Se celebra en todas las zonas, así que lo cubre un turno en cualquiera de ellas.',
     guests: 'Comensales',
     notes: 'Notas',
     notesHint: 'Opcional, hasta 500 caracteres',

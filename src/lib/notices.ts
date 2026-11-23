@@ -15,10 +15,11 @@ export function shiftLine(shift: NoticeShift, fmt: Fmt): string {
   return `${fmt.day(shift.date)} · ${shift.startTime}–${shift.endTime}${shift.endsNextDay ? ' (+1)' : ''} · ${shift.zone}`
 }
 
-/** "lun, 10 may 19:00 · Cena de empresa · Salón" */
+/** "lun, 10 may 19:00 · Cena de empresa · Salón"; a global event has no zone to name */
 export function eventLine(event: NoticeEvent, fmt: Fmt): string {
   const [date, time] = event.dateTime.split('T')
-  return `${fmt.day(date)} ${time.slice(0, 5)} · ${event.title} · ${event.zone}`
+  const line = `${fmt.day(date)} ${time.slice(0, 5)} · ${event.title}`
+  return event.zone ? `${line} · ${event.zone}` : line
 }
 
 export function describeNotice(notice: Notice, t: Messages, fmt: Fmt): NoticeText {

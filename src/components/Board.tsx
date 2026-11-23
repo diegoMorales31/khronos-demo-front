@@ -131,7 +131,8 @@ export function Board({
 
         {zones.map((zone) => {
           const zoneBars = bars.filter((b) => b.shift.zoneId === zone.id)
-          const zoneEvents = events.filter((e) => e.zoneId === zone.id)
+          // A global event takes place in every zone, so each lane shows it
+          const zoneEvents = events.filter((e) => e.zoneId === zone.id || e.global)
           const workerIds = [...new Set(zoneBars.map((b) => b.shift.workerId))].sort((a, b) =>
             (personById.get(a)?.name ?? '').localeCompare(personById.get(b)?.name ?? ''),
           )

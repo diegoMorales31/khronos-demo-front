@@ -103,13 +103,17 @@ export interface ShiftInput {
   endTime: string
 }
 
-/** dateTime is a local ISO date-time, YYYY-MM-DDTHH:mm:ss */
+/**
+ * dateTime is a local ISO date-time, YYYY-MM-DDTHH:mm:ss. A global event takes place in every zone
+ * of the venue, so it has no zoneId or zoneName.
+ */
 export interface KEvent {
   id: number
   title: string
   dateTime: string
-  zoneId: number
-  zoneName: string
+  zoneId: number | null
+  zoneName: string | null
+  global: boolean
   peopleNumber: number
   establishmentId: number
   description: string | null
@@ -122,6 +126,9 @@ export interface EventInput {
   peopleNumber: number
   description?: string | null
 }
+
+/** An event in every zone of the venue: the same fields, without a zone */
+export type GlobalEventInput = Omit<EventInput, 'zoneId'>
 
 export interface Assignment {
   id: number
@@ -787,7 +794,8 @@ export interface NoticeShift {
 export interface NoticeEvent {
   title: string
   dateTime: string
-  zone: string
+  /** null for a global event, in every zone */
+  zone: string | null
 }
 
 interface NoticeBase {

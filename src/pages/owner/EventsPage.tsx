@@ -124,7 +124,7 @@ export default function EventsPage() {
                         <span className="title">{e.title}</span>
                         <br />
                         <span className="meta">
-                          {e.zoneName} · {t.common.guests(e.peopleNumber)}
+                          {e.zoneName ?? t.common.allZones} · {t.common.guests(e.peopleNumber)}
                         </span>
                       </span>
                       <span className="staffing">
@@ -171,9 +171,9 @@ export default function EventsPage() {
           onAddShift={(draft) => setModal({ kind: 'shift', draft })}
         />
       )}
-      {modal?.kind === 'new' && <EventFormDialog zones={zoneList} ownerId={me.id} staff={staffList} defaultDate={day} timeZone={timeZone} onClose={() => setModal(null)} />}
+      {modal?.kind === 'new' && <EventFormDialog venueId={venue!.id} zones={zoneList} ownerId={me.id} staff={staffList} defaultDate={day} timeZone={timeZone} onClose={() => setModal(null)} />}
       {modal?.kind === 'edit' && (
-        <EventFormDialog zones={zoneList} ownerId={me.id} staff={staffList} event={modal.event} defaultDate={day} timeZone={timeZone} onClose={() => setModal(null)} />
+        <EventFormDialog venueId={venue!.id} zones={zoneList} ownerId={me.id} staff={staffList} event={modal.event} defaultDate={day} timeZone={timeZone} onClose={() => setModal(null)} />
       )}
       {modal?.kind === 'shift' && (
         <ShiftBatchDialog

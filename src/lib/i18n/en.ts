@@ -4,6 +4,8 @@ import type { Messages } from './es'
 
 export const en: Messages = {
   common: {
+    /** Where a global event takes place: every zone of the venue */
+    allZones: 'All zones',
     cancel: 'Cancel',
     save: 'Save',
     close: 'Close',
@@ -331,6 +333,7 @@ export const en: Messages = {
     assignRest: 'Assign the rest',
     failedFor: (name: string, message: string) => `${name}: ${message}`,
     nobodyElse: (zone: string, time: string) => `Nobody else has a shift in ${zone} at ${time}`,
+    nobodyElseAnyZone: (time: string) => `Nobody else has a shift at ${time}`,
     assign: 'Assign',
     notOnShift: 'Not on shift',
     addShift: 'Add a shift',
@@ -351,6 +354,9 @@ export const en: Messages = {
     starts: 'Starts',
     startsHint: 'Staff need a shift running at this time',
     zone: 'Zone',
+    where: 'Where',
+    inOneZone: 'In one zone',
+    allZonesHint: 'It takes place in every zone, so a shift in any zone covers it.',
     guests: 'Guests',
     notes: 'Notes',
     notesHint: 'Optional, up to 500 characters',

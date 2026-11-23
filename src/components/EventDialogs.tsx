@@ -3,7 +3,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { Pencil, Plus, Trash2, X } from 'lucide-react'
 import { ApiError } from '../api/client'
 import { api } from '../api/endpoints'
-import type { Assignment, EventInput, KEvent, Shift, Zone } from '../api/types'
+import type { Assignment, EventInput, GlobalEventInput, KEvent, Shift, Zone } from '../api/types'
 import { useFmt, useT } from '../lib/i18n'
 import { keys, useInvalidate, useShifts, type StaffMember } from '../lib/queries'
 import { addDays, eventDate, eventTime, fromMinutes, minutes, shiftCovers, toDateTime, zonedToday } from '../lib/time'
@@ -12,7 +12,8 @@ import type { ShiftDraft } from './ShiftDialogs'
 
 /**
  * One event, who is on it, and who could be. "Can work it" mirrors the API rule: an active
- * person with a shift in the event's zone, on its date, running at its start time.
+ * person with a shift in the event's zone (any zone, for a global event), on its date, running
+ * at its start time.
  */
 export function EventDrawer({
   event,
@@ -101,7 +102,7 @@ export function EventDrawer({
   return (
     <Drawer
       title={event.title}
-      sub={`${fmt.relative(eventDate(event.dateTime), day)} · ${time} · ${event.zoneName}`}
+      sub={`${fmt.relative(eventDate(event.dateTime), day)} · ${time} · ${event.zoneName ?? t.common.allZones}`}
       onClose={onClose}
       busy={assign.isPending || unassign.isPending}
       footer={
@@ -176,7 +177,7 @@ export function EventDrawer({
           </p>
         ) : available.length === 0 ? (
           <p className="muted" style={{ margin: 0 }}>
-            {t.eventDrawer.nobodyElse(event.zoneName, time)}
+            {event.zoneName ? t.eventDrawer.nobodyElse(event.zoneName, time) : t.eventDrawer.nobodyElseAnyZone(time)}
           </p>
         ) : (
           available.map((s) => {
@@ -228,7 +229,8 @@ export function EventDrawer({
                   onClick={() =>
                     onAddShift({
                       workerIds: [s.userId],
-                      zoneId: event.zoneId,
+                      // A global event leaves the zone to pick: a shift in any of them covers it
+                      zoneId: event.zoneId ?? undefined,
                       dates: [eventDate(event.dateTime)],
                       startTime: time,
                       endTime: suggestedEnd,
@@ -276,7 +278,7 @@ export function EventDetailsDrawer({
   return (
     <Drawer
       title={event.title}
-      sub={`${fmt.relative(eventDate(event.dateTime), zonedToday(timeZone))} · ${eventTime(event.dateTime)} · ${event.zoneName}`}
+      sub={`${fmt.relative(eventDate(event.dateTime), zonedToday(timeZone))} · ${eventTime(event.dateTime)} · ${event.zoneName ?? t.common.allZones}`}
       onClose={onClose}
     >
       <dl className="kv">
@@ -341,8 +343,11 @@ class AssignAfterSaveError extends Error {
  * Creates several events in one request, or edits one when an event is passed in. New events can
  * be given staff right away: each person picked is put on the events their shifts cover, all in one
  * request after the events are saved, so they get a single notification listing every one.
+ * The events are either each in one zone or all global, in every zone of the venue: the API saves
+ * each kind in its own request, and one request keeps the batch all or nothing.
  */
 export function EventFormDialog({
+  venueId,
   zones,
   event,
   defaultDate,
@@ -351,6 +356,8 @@ export function EventFormDialog({
   staff = [],
   onClose,
 }: {
+  /** Where global events are created */
+  venueId: number
   zones: Zone[]
   event?: KEvent
   defaultDate: string
@@ -371,7 +378,7 @@ export function EventFormDialog({
             title: event.title,
             date: eventDate(event.dateTime),
             time: eventTime(event.dateTime),
-            zoneId: event.zoneId,
+            zoneId: event.zoneId ?? zones[0]?.id ?? '',
             peopleNumber: String(event.peopleNumber),
             description: event.description ?? '',
           },
@@ -379,6 +386,7 @@ export function EventFormDialog({
       : [emptyRow(defaultDate < zonedToday(timeZone) ? zonedToday(timeZone) : defaultDate, zones[0]?.id ?? '')],
   )
 
+  const [global, setGlobal] = useState(event?.global ?? false)
   const [workerIds, setWorkerIds] = useState<number[]>([])
   const active = staff.filter((s) => s.isActive)
 
@@ -390,26 +398,33 @@ export function EventFormDialog({
   // Which rows a person's shifts cover, by row index; the API refuses an assignment without one
   const coveredRows = (workerId: number) =>
     rows.flatMap((r, i) =>
-      r.date && r.time && r.zoneId &&
+      r.date && r.time && (global || r.zoneId) &&
       shifts.data?.some(
-        (s) => s.workerId === workerId && shiftCovers(s, { zoneId: Number(r.zoneId), dateTime: toDateTime(r.date, r.time) }),
+        (s) =>
+          s.workerId === workerId &&
+          shiftCovers(s, { zoneId: global ? null : Number(r.zoneId), dateTime: toDateTime(r.date, r.time) }),
       )
         ? [i]
         : [],
     )
 
-  const toInput = (r: EventRow): EventInput => ({
+  const toGlobalInput = (r: EventRow): GlobalEventInput => ({
     title: r.title.trim(),
     dateTime: toDateTime(r.date, r.time),
-    zoneId: Number(r.zoneId),
     peopleNumber: Number(r.peopleNumber),
     description: r.description.trim() || null,
   })
+  const toInput = (r: EventRow): EventInput => ({ ...toGlobalInput(r), zoneId: Number(r.zoneId) })
+
+  const save = (): Promise<KEvent[]> =>
+    global ? api.events.createGlobal(venueId, rows.map(toGlobalInput)) : api.events.create(rows.map(toInput))
+  const update = (id: number): Promise<KEvent> =>
+    global ? api.events.updateGlobal(id, toGlobalInput(rows[0])) : api.events.update(id, toInput(rows[0]))
 
   const mutation = useMutation({
     mutationFn: async () => {
-      if (event) return { saved: [await api.events.update(event.id, toInput(rows[0]))], people: 0 }
-      const saved = await api.events.create(rows.map(toInput))
+      if (event) return { saved: [await update(event.id)], people: 0 }
+      const saved = await save()
       // The API returns the events in the order they were sent, so row i is saved[i]
       const pairs = workerIds.flatMap((workerId) => coveredRows(workerId).map((i) => ({ workerId, eventId: saved[i].id })))
       if (pairs.length === 0) return { saved, people: 0 }
@@ -447,7 +462,7 @@ export function EventFormDialog({
     setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)))
 
   const valid =
-    rows.every((r) => r.title.trim() && r.date && r.time && r.zoneId && Number(r.peopleNumber) > 0) &&
+    rows.every((r) => r.title.trim() && r.date && r.time && (global || r.zoneId) && Number(r.peopleNumber) > 0) &&
     // Who covers what is worked out from the shifts of the rows' dates, so wait for them
     !(workerIds.length > 0 && (shifts.isFetching || shifts.isPlaceholderData))
   const single = rows.length === 1
@@ -496,15 +511,33 @@ export function EventFormDialog({
         </div>
       ) : (
         <div className="form">
+          <div className="field">
+            <span className="label">{t.eventForm.where}</span>
+            <div className="segmented" role="group" aria-label={t.eventForm.where}>
+              <button type="button" aria-pressed={!global} onClick={() => setGlobal(false)}>
+                {t.eventForm.inOneZone}
+              </button>
+              <button type="button" aria-pressed={global} onClick={() => setGlobal(true)}>
+                {t.common.allZones}
+              </button>
+            </div>
+            {global && <span className="hint">{t.eventForm.allZonesHint}</span>}
+          </div>
           {single ? (
-            <SingleEventFields row={rows[0]} zones={zones} onChange={(p) => set(0, p)} error={(f) => fieldError(0, f)} />
+            <SingleEventFields
+              row={rows[0]}
+              zones={zones}
+              global={global}
+              onChange={(p) => set(0, p)}
+              error={(f) => fieldError(0, f)}
+            />
           ) : (
-            <div className="batch-rows">
+            <div className={global ? 'batch-rows no-zone' : 'batch-rows'}>
               <div className="batch-head">
                 <span>{t.eventForm.title}</span>
                 <span>{t.eventForm.date}</span>
                 <span>{t.eventForm.time}</span>
-                <span>{t.eventForm.zone}</span>
+                {!global && <span>{t.eventForm.zone}</span>}
                 <span>{t.eventForm.guests}</span>
                 <span />
               </div>
@@ -532,18 +565,20 @@ export function EventFormDialog({
                     value={r.time}
                     onChange={(e) => set(i, { time: e.target.value })}
                   />
-                  <select
-                    className="select"
-                    aria-label={t.eventForm.zone}
-                    value={r.zoneId}
-                    onChange={(e) => set(i, { zoneId: Number(e.target.value) })}
-                  >
-                    {zones.map((z) => (
-                      <option key={z.id} value={z.id}>
-                        {z.name}
-                      </option>
-                    ))}
-                  </select>
+                  {!global && (
+                    <select
+                      className="select"
+                      aria-label={t.eventForm.zone}
+                      value={r.zoneId}
+                      onChange={(e) => set(i, { zoneId: Number(e.target.value) })}
+                    >
+                      {zones.map((z) => (
+                        <option key={z.id} value={z.id}>
+                          {z.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                   <input
                     className="input mono"
                     type="number"
@@ -616,11 +651,14 @@ export function EventFormDialog({
 function SingleEventFields({
   row,
   zones,
+  global,
   onChange,
   error,
 }: {
   row: EventRow
   zones: Zone[]
+  /** A global event has no zone to pick */
+  global: boolean
   onChange: (patch: Partial<EventRow>) => void
   error: (field: string) => string | undefined
 }) {
@@ -648,17 +686,19 @@ function SingleEventFields({
         </Field>
       </div>
       <div className="row-2">
-        <Field label={t.eventForm.zone}>
-          {(id) => (
-            <select id={id} className="select" value={row.zoneId} onChange={(e) => onChange({ zoneId: Number(e.target.value) })}>
-              {zones.map((z) => (
-                <option key={z.id} value={z.id}>
-                  {z.name}
-                </option>
-              ))}
-            </select>
-          )}
-        </Field>
+        {!global && (
+          <Field label={t.eventForm.zone}>
+            {(id) => (
+              <select id={id} className="select" value={row.zoneId} onChange={(e) => onChange({ zoneId: Number(e.target.value) })}>
+                {zones.map((z) => (
+                  <option key={z.id} value={z.id}>
+                    {z.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+        )}
         <Field label={t.eventForm.guests} error={error('peopleNumber')}>
           {(id) => (
             <input

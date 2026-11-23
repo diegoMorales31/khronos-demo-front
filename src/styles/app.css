@@ -4065,6 +4065,12 @@ a {
   align-items: start;
 }
 
+/* Global events, in every zone, have no zone column */
+.batch-rows.no-zone .batch-row,
+.batch-rows.no-zone .batch-head {
+  grid-template-columns: minmax(0, 1.6fr) 132px 96px 80px 30px;
+}
+
 .batch-row.failed .input,
 .batch-row.failed .select {
   border-color: var(--negative);
@@ -4334,7 +4340,8 @@ a {
     display: none;
   }
 
-  .batch-row {
+  .batch-row,
+  .batch-rows.no-zone .batch-row {
     grid-template-columns: 1fr 1fr;
     padding-bottom: 12px;
     border-bottom: 1px solid var(--line);
