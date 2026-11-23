@@ -140,6 +140,17 @@ Drinks and supplies, for the owner. Every screen has its own address under `/inv
 - **Receiving** starts from the ordered quantities; each cost starts as the line's or, without one, the product's, which is also the one the API uses when the field is left empty (it shows as the placeholder). Each line received above 0 comes in at that cost, which becomes the product's, and the line keeps it, so the line totals, the total and the expense agree; a line is left out of the total only when its product has no cost either. 0 is for what did not arrive: that line is marked "not arrived", its cost is disabled and sent as `null`. With every line at 0 there is nothing to receive (the API answers 409 `PURCHASE_ORDER_NOTHING_RECEIVED`): the screen says so before sending and offers to cancel the order. "Create the matching expense" (on by default, with bank transfer) records a "Stock and drinks" expense of the total received, dated the day it is received; it needs a total above 0. A cash expense on a day whose till is closed is refused by the API and nothing is received: the screen explains it and links to that day's till, as Expenses does. Once received, the page opens the order the API answered with, and the order links to that day's expenses.
 - **The expense of a received order** is that order's record of what was paid: Expenses says which order it came from, with a link, and it cannot be edited (409 `EXPENSE_FROM_PURCHASE_ORDER`), only deleted and entered again by hand; the order stays received with its stock.
 
+## On a phone
+
+Every screen fits from 360px wide (small Android phones) up, without scrolling sideways or zooming:
+
+- **16px between the content and the edges of the screen** on phones.
+- **Fields have 16px text** on phones and touch screens. Safari on iPhone zooms the page in when a field with smaller text is tapped, and leaves it zoomed; the times, dates, amounts and quantities the desktop shows at 13–15px included.
+- **Buttons, switches and chips are 36–40px tall** on phones and touch screens, so a finger hits the one it means.
+- **The schedule board** keeps a 128px names column on phones, with the add-shift button inside it; the hours scroll sideways within the board.
+
+`src/styles/phone.test.tsx` checks these on the real stylesheet as a 390px phone applies it. jsdom does no layout, so it reads the styles rather than measuring; looking at the screens at 360, 375, 390 and 430px in a browser's device mode, or on a phone, is still the way to see the whole page.
+
 ## Installing the app (PWA)
 
 The app can be installed on a phone or computer and opens in its own window, like a native app. Installing is done from the browser: **Install app** in Chrome or Edge on Android and desktop, **Share → Add to Home Screen** in Safari on iPhone.

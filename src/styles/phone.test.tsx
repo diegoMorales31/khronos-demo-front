@@ -50,6 +50,61 @@ describe('on a phone', () => {
     expect(shortcuts.overflowX).toBe('auto')
   })
 
+  it("gives every field 16px text, so Safari doesn't zoom the page in when one is tapped", () => {
+    // Plain fields, and the ones the stylesheet sets smaller: times and dates, money, quantities
+    render(
+      <>
+        <input className="input" data-testid="text" />
+        <input className="input mono" type="time" data-testid="time" />
+        <select className="select" data-testid="select" />
+        <textarea className="textarea" data-testid="notes" />
+        <div className="amount-input">
+          <input className="input" data-testid="amount" />
+        </div>
+        <div className="quantity-input">
+          <input className="input" data-testid="quantity" />
+        </div>
+      </>,
+    )
+    for (const id of ['text', 'time', 'select', 'notes', 'amount', 'quantity']) {
+      expect(getComputedStyle(screen.getByTestId(id)).fontSize, id).toBe('16px')
+    }
+  })
+
+  it('leaves 16px between the content and the edges of the screen', () => {
+    render(<main className="main" data-testid="main" />)
+    const main = getComputedStyle(screen.getByTestId('main'))
+    expect(main.paddingLeft).toBe('16px')
+    expect(main.paddingRight).toBe('16px')
+  })
+
+  it('makes buttons, switches and chips big enough for a finger', () => {
+    render(
+      <>
+        <button className="btn" data-testid="button" />
+        <button className="btn btn-sm btn-icon" data-testid="icon" />
+        <div className="segmented">
+          <button data-testid="switch" />
+        </div>
+        <button className="chip" data-testid="chip" />
+      </>,
+    )
+    expect(getComputedStyle(screen.getByTestId('button')).height).toBe('40px')
+    expect(getComputedStyle(screen.getByTestId('icon')).height).toBe('36px')
+    expect(getComputedStyle(screen.getByTestId('icon')).width).toBe('36px')
+    expect(getComputedStyle(screen.getByTestId('switch')).height).toBe('36px')
+    expect(getComputedStyle(screen.getByTestId('chip')).height).toBe('38px')
+  })
+
+  it("keeps the board's add-shift button inside the names column", () => {
+    render(
+      <div className="board">
+        <div className="board-add-cell" data-testid="cell" />
+      </div>,
+    )
+    expect(getComputedStyle(screen.getByTestId('cell')).overflow).toBe('hidden')
+  })
+
   it('hides blocks with a box that clips what is inside it', () => {
     render(
       <div className="visually-hidden" data-testid="hidden">
