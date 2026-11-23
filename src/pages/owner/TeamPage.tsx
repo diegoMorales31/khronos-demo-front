@@ -125,7 +125,7 @@ export default function TeamPage() {
                       </div>
                     </td>
                     <td className="hide-sm">
-                      <div>{m.user.email}</div>
+                      <div>{m.user.email || '—'}</div>
                       <div className="muted mono" style={{ fontSize: 12 }}>
                         {m.user.phoneNumber || '—'}
                       </div>
@@ -218,7 +218,12 @@ function AddPersonDialog({ venueId, onClose }: { venueId: number; onClose: () =>
 
   // One call creates the login and links it to this venue, so a failure leaves nothing behind
   const mutation = useMutation({
-    mutationFn: () => api.workers.createWithUser(venueId, { ...form, phoneNumber: form.phoneNumber?.trim() || null }),
+    mutationFn: () =>
+      api.workers.createWithUser(venueId, {
+        ...form,
+        phoneNumber: form.phoneNumber?.trim() || null,
+        email: form.email?.trim() || null,
+      }),
     onSuccess: async ({ user }) => {
       await invalidate.staff()
       toast(t.team.added(user.firstName))
@@ -232,7 +237,7 @@ function AddPersonDialog({ venueId, onClose }: { venueId: number; onClose: () =>
     Object.keys(form).map((k) => [k, apiErrors[`user.${k}`] ?? apiErrors[k]]),
   ) as Partial<Record<keyof UserCreate, string>>
   const valid =
-    form.username.trim().length >= 3 && isValidPassword(form.password) && form.firstName.trim() && form.lastName.trim() && form.email.trim()
+    form.username.trim().length >= 3 && isValidPassword(form.password) && form.firstName.trim() && form.lastName.trim()
 
   return (
     <Dialog
@@ -261,8 +266,8 @@ function AddPersonDialog({ venueId, onClose }: { venueId: number; onClose: () =>
           </Field>
         </div>
         <div className="row-2">
-          <Field label={t.fields.email} error={fe.email} hint={t.team.emailHint}>
-            {(id) => <input id={id} type="email" className="input" value={form.email} onChange={(e) => set('email', e.target.value)} />}
+          <Field label={t.fields.email} error={fe.email} hint={t.common.optional}>
+            {(id) => <input id={id} type="email" className="input" value={form.email ?? ''} onChange={(e) => set('email', e.target.value)} />}
           </Field>
           <Field label={t.fields.phone} error={fe.phoneNumber} hint={t.common.optional}>
             {(id) => (
@@ -305,13 +310,14 @@ function EditPersonDialog({ member, onClose }: { member: StaffMember; onClose: (
     username: u.username,
     firstName: u.firstName,
     lastName: u.lastName,
-    email: u.email,
+    email: u.email ?? '',
     phoneNumber: u.phoneNumber ?? '',
   })
   const set = (k: keyof typeof form, v: string) => setForm((f) => ({ ...f, [k]: v }))
 
   const mutation = useMutation({
-    mutationFn: () => api.users.update(u.id, { ...form, phoneNumber: form.phoneNumber.trim() || null }),
+    mutationFn: () =>
+      api.users.update(u.id, { ...form, phoneNumber: form.phoneNumber.trim() || null, email: form.email.trim() || null }),
     onSuccess: async () => {
       await invalidate.staff()
       toast(t.team.saved)
@@ -346,7 +352,7 @@ function EditPersonDialog({ member, onClose }: { member: StaffMember; onClose: (
           </Field>
         </div>
         <div className="row-2">
-          <Field label={t.fields.email} error={fe.email}>
+          <Field label={t.fields.email} error={fe.email} hint={t.common.optional}>
             {(id) => <input id={id} type="email" className="input" value={form.email} onChange={(e) => set('email', e.target.value)} />}
           </Field>
           <Field label={t.fields.phone} error={fe.phoneNumber}>

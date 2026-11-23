@@ -433,7 +433,6 @@ export const es = {
     addSub: 'Entrará con este usuario y esta contraseña. Dáselos en persona: Khronos no envía contraseñas.',
     addSubmit: 'Añadir al equipo',
     added: (firstName: string) => `${firstName} ya está en el equipo`,
-    emailHint: 'Su correo de contacto',
     editTitle: (name: string) => `Editar a ${name}`,
     saved: 'Guardado',
     /** The plan's limit counts the active people of every venue of the owner */

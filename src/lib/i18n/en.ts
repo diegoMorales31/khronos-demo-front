@@ -411,7 +411,6 @@ export const en: Messages = {
     addSub: 'They sign in with this username and password. Share them in person; Khronos does not send passwords.',
     addSubmit: 'Add to team',
     added: (firstName: string) => `${firstName} added to the team`,
-    emailHint: 'Their contact email',
     editTitle: (name: string) => `Edit ${name}`,
     saved: 'Saved',
     seats: (active: number, max: number) => `${active} of ${max} active people across your venues`,

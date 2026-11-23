@@ -134,7 +134,7 @@ export default function AdminPage() {
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontWeight: 500 }}>{displayName(o)}</div>
                   <div className="muted" style={{ fontSize: 13 }}>
-                    {o.email}
+                    {o.email || '—'}
                   </div>
                 </div>
                 <span className="muted mono" style={{ fontSize: 12 }}>
@@ -209,7 +209,8 @@ function NewOwnerDialog({ onClose }: { onClose: () => void }) {
   const [plan, setPlan] = useState<Plan>('BASIC')
   const set = (k: keyof UserCreate, v: string) => setForm((f) => ({ ...f, [k]: v }))
   const mutation = useMutation({
-    mutationFn: () => api.users.create({ ...form, phoneNumber: form.phoneNumber?.trim() || null }, 'OWNER', plan),
+    mutationFn: () =>
+      api.users.create({ ...form, phoneNumber: form.phoneNumber?.trim() || null, email: form.email?.trim() || null }, 'OWNER', plan),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ['admin'] })
       toast(t.admin.ownerCreated)
@@ -243,8 +244,8 @@ function NewOwnerDialog({ onClose }: { onClose: () => void }) {
           </Field>
         </div>
         <div className="row-2">
-          <Field label={t.fields.email} error={fe.email}>
-            {(id) => <input id={id} type="email" className="input" value={form.email} onChange={(e) => set('email', e.target.value)} />}
+          <Field label={t.fields.email} error={fe.email} hint={t.common.optional}>
+            {(id) => <input id={id} type="email" className="input" value={form.email ?? ''} onChange={(e) => set('email', e.target.value)} />}
           </Field>
           <Field label={t.fields.phone} error={fe.phoneNumber} hint={t.common.optional}>
             {(id) => <input id={id} type="tel" className="input mono" value={form.phoneNumber ?? ''} onChange={(e) => set('phoneNumber', e.target.value)} />}

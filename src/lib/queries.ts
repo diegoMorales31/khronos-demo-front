@@ -97,7 +97,7 @@ export function joinStaff(workers: Worker[], users: User[], missingName: (userId
     .map((w) => {
       const user = userById.get(w.userId)
       if (user) return { ...w, user, name: displayName(user), initials: initials(user) }
-      const blank: User = { id: w.userId, username: '', firstName: '', lastName: '', phoneNumber: null, email: '', role: 'WORKER' }
+      const blank: User = { id: w.userId, username: '', firstName: '', lastName: '', phoneNumber: null, email: null, role: 'WORKER' }
       return { ...w, user: blank, name: missingName(w.userId), initials: '?' }
     })
     .sort((a, b) => Number(b.isActive) - Number(a.isActive) || a.name.localeCompare(b.name))

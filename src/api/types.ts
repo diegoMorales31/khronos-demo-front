@@ -14,7 +14,8 @@ export interface User {
   firstName: string
   lastName: string
   phoneNumber: string | null
-  email: string
+  /** Optional: null when the person has none */
+  email: string | null
   role: Role
   /** Owners only; null for anyone else, and missing from APIs older than plans */
   plan?: Plan | null
@@ -35,7 +36,8 @@ export interface UserCreate {
   firstName: string
   lastName: string
   phoneNumber?: string | null
-  email: string
+  /** Optional; send null for none */
+  email?: string | null
 }
 
 export type UserUpdate = Omit<UserCreate, 'password'>

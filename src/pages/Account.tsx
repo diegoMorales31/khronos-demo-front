@@ -20,7 +20,7 @@ export default function Account() {
   const [profile, setProfile] = useState({
     firstName: me.firstName,
     lastName: me.lastName,
-    email: me.email,
+    email: me.email ?? '',
     phoneNumber: me.phoneNumber ?? '',
   })
   const [pw, setPw] = useState({ current: '', next: '', repeat: '' })
@@ -28,7 +28,12 @@ export default function Account() {
   // The username is the login, so it stays fixed here to keep the stored session valid
   const saveProfile = useMutation({
     mutationFn: () =>
-      api.users.update(me.id, { ...profile, username: me.username, phoneNumber: profile.phoneNumber.trim() || null }),
+      api.users.update(me.id, {
+        ...profile,
+        username: me.username,
+        phoneNumber: profile.phoneNumber.trim() || null,
+        email: profile.email.trim() || null,
+      }),
     onSuccess: (user) => {
       setUser(user)
       toast(t.account.profileSaved)
@@ -80,7 +85,7 @@ export default function Account() {
             </Field>
           </div>
           <div className="row-2">
-            <Field label={t.fields.email} error={fe.email}>
+            <Field label={t.fields.email} error={fe.email} hint={t.common.optional}>
               {(id) => (
                 <input id={id} type="email" className="input" value={profile.email} onChange={(e) => setProfile({ ...profile, email: e.target.value })} />
               )}

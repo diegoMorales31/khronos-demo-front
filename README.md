@@ -207,7 +207,7 @@ On top of the original API, this version uses:
 
 | Endpoint | Used for |
 |---|---|
-| `POST /api/workers/with-user` `{ establishmentId, user: { username, password, firstName, lastName, phoneNumber, email } }` → `{ user, worker }` | Adding a person on Team in one transaction |
+| `POST /api/workers/with-user` `{ establishmentId, user: { username, password, firstName, lastName, phoneNumber, email } }` → `{ user, worker }` | Adding a person on Team in one transaction. `email` and `phoneNumber` are optional (sent as `null` when left empty), here, on the admin's new owner and on every profile edit |
 | `PUT /api/workers/{userId}/active` `{ active }` → `WorkerResponse` | Deactivate and reactivate |
 | `PUT /api/users/{id}/password/reset` `{ newPassword }` → 204 | Reset password on Team and on the admin page |
 | `UserResponse.plan` (`BASIC`, `PLUS`, `ULTRA`; `null` unless an owner) | Which menu entries and routes the owner gets |
