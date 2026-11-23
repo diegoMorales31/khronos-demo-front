@@ -298,6 +298,9 @@ export const es = {
     preview: 'Vista previa',
     events: 'Asignar también a eventos',
     eventsHint: 'Solo los que cubre el turno. Cada persona recibe un solo aviso con sus turnos y eventos.',
+    notes: 'Notas',
+    notesHint: 'Opcional, hasta 500 caracteres. Las personas del turno las ven en su horario.',
+    notesPlaceholder: 'Abrir la terraza y montar la barra',
     noEvents: 'No hay eventos en esa zona durante el turno',
     loadingEvents: 'Buscando eventos…',
     addedWithEvents: (shifts: number, assignments: number) =>

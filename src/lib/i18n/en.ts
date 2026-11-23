@@ -283,6 +283,9 @@ export const en: Messages = {
     preview: 'Preview',
     events: 'Also put them on events',
     eventsHint: 'Only the ones the shift covers. Each person gets a single notification with their shifts and events.',
+    notes: 'Notes',
+    notesHint: 'Optional, up to 500 characters. The people on the shift see them on their schedule.',
+    notesPlaceholder: 'Open the terrace and set up the bar',
     noEvents: 'No events in that zone during the shift',
     loadingEvents: 'Looking for events…',
     addedWithEvents: (shifts: number, assignments: number) =>

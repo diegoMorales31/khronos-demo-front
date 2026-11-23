@@ -141,6 +141,7 @@ function PreviewBoard() {
     endTime,
     endsNextDay: endsNextDay(startTime, endTime),
     durationMinutes: spanMinutes(startTime, endTime),
+    notes: null,
   })
   const shifts = [
     s(1, 1, 1, '16:00', '23:30'),

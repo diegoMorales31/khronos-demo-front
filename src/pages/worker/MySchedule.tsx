@@ -220,6 +220,11 @@ function ShiftCard({
           {minutesLabel(shiftMinutes(shift))}
         </span>
       </div>
+      {shift.notes && (
+        <p className="secondary" style={{ margin: 0, fontSize: 14, whiteSpace: 'pre-line' }}>
+          {shift.notes}
+        </p>
+      )}
       {events.length > 0 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4, paddingTop: 8, borderTop: '1px solid var(--line)' }}>
           <span className="muted" style={{ fontSize: 12 }}>

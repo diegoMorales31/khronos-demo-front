@@ -54,6 +54,25 @@ export interface ShiftDraft {
  * The people can also be put on the events the new shift covers, in the same request, so each
  * gets one notification with their shifts and events.
  */
+/** What the owner wants the people to know about the shift; they see it on their schedule */
+function NotesField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const t = useT()
+  return (
+    <Field label={t.shiftBatch.notes} hint={t.shiftBatch.notesHint}>
+      {(id) => (
+        <textarea
+          id={id}
+          className="textarea"
+          maxLength={500}
+          placeholder={t.shiftBatch.notesPlaceholder}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      )}
+    </Field>
+  )
+}
+
 export function ShiftBatchDialog({
   staff,
   zones,
@@ -87,6 +106,7 @@ export function ShiftBatchDialog({
   const [endTime, setEndTime] = useState(draft?.endTime ?? '17:00')
   const [failedIndex, setFailedIndex] = useState<number | null>(null)
   const [eventIds, setEventIds] = useState<number[]>(draft?.eventIds ?? [])
+  const [notes, setNotes] = useState('')
 
   const times = shiftTimes(startTime, endTime, t)
   const timeError = times.error
@@ -96,9 +116,9 @@ export function ShiftBatchDialog({
     // Checked again here in case the dialog stays open past midnight
     const upcomingDates = dates.filter((d) => d >= now).sort()
     return upcomingDates.flatMap((date) =>
-      workerIds.map((workerId) => ({ workerId, zoneId, date, startTime, endTime })),
+      workerIds.map((workerId) => ({ workerId, zoneId, date, startTime, endTime, notes: notes.trim() || null })),
     )
-  }, [dates, workerIds, zoneId, startTime, endTime, now])
+  }, [dates, workerIds, zoneId, startTime, endTime, notes, now])
 
   // Events the new shift covers on the days picked; a night shift reaches into the next day
   const venueId = zones[0]?.establishmentId
@@ -266,6 +286,7 @@ export function ShiftBatchDialog({
           </Field>
         </div>
         <OvernightNote overnight={times.overnight} endTime={endTime} duration={times.duration} />
+        <NotesField value={notes} onChange={setNotes} />
 
         {wantEvents && (
           <div className="field">
@@ -342,6 +363,7 @@ export function ShiftEditDialog({
     date: shift.date,
     startTime: hhmm(shift.startTime),
     endTime: hhmm(shift.endTime),
+    notes: shift.notes ?? '',
   })
   const [confirmDelete, setConfirmDelete] = useState(false)
   const set = <K extends keyof ShiftInput>(k: K, v: ShiftInput[K]) => setForm((f) => ({ ...f, [k]: v }))
@@ -349,7 +371,7 @@ export function ShiftEditDialog({
   const timeError = times.error
 
   const save = useMutation({
-    mutationFn: () => api.shifts.update(shift.id, form),
+    mutationFn: () => api.shifts.update(shift.id, { ...form, notes: form.notes?.trim() || null }),
     onSuccess: async () => {
       await invalidate.schedule()
       toast(t.shiftEdit.updated)
@@ -445,6 +467,7 @@ export function ShiftEditDialog({
           </Field>
         </div>
         <OvernightNote overnight={times.overnight} endTime={form.endTime} duration={times.duration} />
+        <NotesField value={form.notes ?? ''} onChange={(v) => set('notes', v)} />
         <ErrorNote error={save.error} />
       </div>
     </Dialog>
@@ -488,6 +511,7 @@ export function CopyWeekDialog({
       date: addDays(s.date, 7),
       startTime: hhmm(s.startTime),
       endTime: hhmm(s.endTime),
+      notes: s.notes,
     }))
   const skipped = sourceShifts.length - batch.length
   const alreadyThere = shifts.filter((s) => target.includes(s.date)).length

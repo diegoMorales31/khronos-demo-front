@@ -70,7 +70,7 @@ describe('ShiftBatchDialog', () => {
     expect(screen.getByText('Los días que ya han pasado no se incluyen.')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Añadir turno' }))
     await waitFor(() => expect(posted).toHaveLength(1))
-    expect(posted[0]).toEqual([{ workerId: 1, zoneId: 7, date: tomorrow, startTime: '18:00', endTime: '23:00' }])
+    expect(posted[0]).toEqual([{ workerId: 1, zoneId: 7, date: tomorrow, startTime: '18:00', endTime: '23:00', notes: null }])
   })
 })
 
@@ -144,8 +144,8 @@ describe('ShiftBatchDialog with events', () => {
     expect(posts[0].url).toMatch(/\/worker-shifts\/with-events$/)
     expect(posts[0].body).toEqual({
       shifts: [
-        { workerId: 1, zoneId: 7, date: day, startTime: '18:00', endTime: '23:00' },
-        { workerId: 2, zoneId: 7, date: day, startTime: '18:00', endTime: '23:00' },
+        { workerId: 1, zoneId: 7, date: day, startTime: '18:00', endTime: '23:00', notes: null },
+        { workerId: 2, zoneId: 7, date: day, startTime: '18:00', endTime: '23:00', notes: null },
       ],
       assignments: [
         { workerId: 1, eventId: 9 },
@@ -186,6 +186,7 @@ describe('EventDrawer', () => {
     endTime: '23:59:00',
     endsNextDay: false,
     durationMinutes: 359,
+    notes: null,
   })
   const event: KEvent = {
     id: 9,
@@ -312,6 +313,7 @@ describe('EventFormDialog', () => {
     endTime,
     endsNextDay: false,
     durationMinutes: 0,
+    notes: null,
   })
   // Lucía is on for the whole evening, Marco only from 21:00, Tomás not at all
   const shifts = [shift(1, 1, '18:00:00', '23:00:00'), shift(2, 2, '21:00:00', '23:59:00')]

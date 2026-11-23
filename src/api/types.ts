@@ -94,6 +94,8 @@ export interface Shift {
   zoneId: number
   endsNextDay: boolean
   durationMinutes: number
+  /** The owner's notes for the shift, shown to the worker; null when there are none */
+  notes: string | null
 }
 
 /** The request keeps its shape: an endTime at or before startTime means the next day */
@@ -103,6 +105,8 @@ export interface ShiftInput {
   date: string
   startTime: string
   endTime: string
+  /** Optional, up to 500 characters; null or blank for none */
+  notes?: string | null
 }
 
 /**
