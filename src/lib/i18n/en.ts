@@ -1497,6 +1497,8 @@ export const en: Messages = {
     shiftCancelled: 'One of your shifts has been cancelled',
     eventChanged: (title: string) => `The event ${title} has changed`,
     eventUnassigned: (title: string) => `You are no longer on ${title}`,
+    /** Global events, for everyone at the venue; title is the first one's */
+    eventsAnnounced: (n: number, title: string) => (n === 1 ? `New event for everyone: ${title}` : `${n} new events for everyone`),
     before: 'Before',
     now: 'Now',
     reasons: {

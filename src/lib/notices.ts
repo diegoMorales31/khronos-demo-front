@@ -48,5 +48,12 @@ export function describeNotice(notice: Notice, t: Messages, fmt: Fmt): NoticeTex
         lines: [eventLine(event, fmt), ...(reason ? [t.inbox.reasons[reason]] : [])],
       }
     }
+    case 'EVENT_ANNOUNCED': {
+      const { events } = notice.data
+      return {
+        title: t.inbox.eventsAnnounced(events.length, events[0]?.title ?? ''),
+        lines: events.map((e) => eventLine(e, fmt)),
+      }
+    }
   }
 }

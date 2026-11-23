@@ -1532,6 +1532,8 @@ export const es = {
     shiftCancelled: 'Se ha cancelado uno de tus turnos',
     eventChanged: (title: string) => `Ha cambiado el evento ${title}`,
     eventUnassigned: (title: string) => `Ya no estás en ${title}`,
+    /** Global events, for everyone at the venue; title is the first one's */
+    eventsAnnounced: (n: number, title: string) => (n === 1 ? `Nuevo evento para todos: ${title}` : `${n} eventos nuevos para todos`),
     before: 'Antes',
     now: 'Ahora',
     reasons: {

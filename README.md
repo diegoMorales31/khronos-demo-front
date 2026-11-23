@@ -151,7 +151,7 @@ The app can be installed on a phone or computer and opens in its own window, lik
 
 ## In-app notifications
 
-Workers have an **Avisos** page (`/notifications`) with every change to their shifts and events from the last 90 days, newest first: new shifts and events, changes (before and now), cancellations and being taken off an event, with the reason.
+Workers have an **Avisos** page (`/notifications`) with every change to their shifts and events from the last 90 days, newest first: new shifts and events, changes (before and now), cancellations, being taken off an event, with the reason, and the venue's global events, which everyone gets whether or not they are on them (`EVENT_ANNOUNCED`).
 
 - The menu entry, and a bell on the phone's top bar, show how many are unread. The count is asked every minute and whenever the app comes back to the front; a push that arrives while the app is open refreshes it at once.
 - Unread notices are bolder, with a dot. Tapping one marks it read and opens the schedule; **Marcar todo como leído** marks them all. Older ones load with **Ver avisos anteriores**.

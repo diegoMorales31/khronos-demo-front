@@ -61,6 +61,18 @@ describe('the in-app notifications', () => {
     expect(screen.getAllByLabelText('Sin leer')).toHaveLength(2)
   })
 
+  it('words a global event told to everyone, without a zone', async () => {
+    const meeting = { title: 'Reunión de equipo', dateTime: '2030-05-10T09:00', zone: null }
+    const announced: Notice = { id: 10, type: 'EVENT_ANNOUNCED', data: { events: [meeting] }, createdAt: '2030-05-02T10:00:00Z', readAt: null }
+    workerApi((call) =>
+      call.path === '/notifications' ? json(200, { items: [announced], unreadCount: 1, hasMore: false }) : undefined,
+    )
+    renderApp('/notifications')
+
+    expect(await screen.findByText('Nuevo evento para todos: Reunión de equipo')).toBeTruthy()
+    expect(screen.getByText('vie, 10 may 09:00 · Reunión de equipo')).toBeTruthy()
+  })
+
   it('marks a notice read when it is opened, and goes to the schedule', async () => {
     const calls = workerApi()
     renderApp('/notifications')

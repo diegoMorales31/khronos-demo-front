@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Bell, CalendarRange, CalendarX, CheckCheck, PartyPopper, Repeat } from 'lucide-react'
+import { Bell, CalendarRange, CalendarX, CheckCheck, Megaphone, PartyPopper, Repeat } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { api } from '../api/endpoints'
@@ -15,6 +15,7 @@ const ICONS: Record<Notice['type'], LucideIcon> = {
   SHIFT_CANCELLED: CalendarX,
   EVENT_CHANGED: Repeat,
   EVENT_UNASSIGNED: PartyPopper,
+  EVENT_ANNOUNCED: Megaphone,
 }
 
 /** The worker's notices: newest first, unread ones marked. Tapping one marks it read and opens the schedule. */

@@ -816,6 +816,8 @@ export type Notice = NoticeBase &
     | { type: 'SHIFT_CANCELLED'; data: { shift: NoticeShift } }
     | { type: 'EVENT_CHANGED'; data: { before: NoticeEvent; after: NoticeEvent } }
     | { type: 'EVENT_UNASSIGNED'; data: { event: NoticeEvent; reason: 'EVENT_CANCELLED' | 'NO_COVERING_SHIFT' | null } }
+    /** Global events, told to everyone at the venue, whether or not they are on them */
+    | { type: 'EVENT_ANNOUNCED'; data: { events: NoticeEvent[] } }
   )
 
 export interface NoticePage {
