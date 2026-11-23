@@ -10,7 +10,7 @@ import { Button, Empty, ErrorNote, Loading, NextDay, PageHead } from '../../comp
 import { useDownload } from '../../lib/download'
 import { useFmt, useT } from '../../lib/i18n'
 import { keys, useMyVenue, useWorkerDays } from '../../lib/queries'
-import { endsNextDay, hhmm, minutesLabel, venueTimeZone, zonedTime, zonedToday } from '../../lib/time'
+import { daysBetween, endsNextDay, hhmm, minutesLabel, venueTimeZone, zonedTime, zonedToday } from '../../lib/time'
 
 /**
  * A worker's own record: their clock-ins by period, planned against worked, the status of each
@@ -47,7 +47,12 @@ function MyHoursBody({ venueId, timeZone }: { venueId: number; timeZone: string 
   const download = useDownload()
   const [historyOf, setHistoryOf] = useState<TimeEntry | null>(null)
 
-  const days = [...(report.data?.days ?? [])].sort((a, b) => b.date.localeCompare(a.date))
+  // The closest day to the venue's today first, whichever side of it: today, then yesterday and tomorrow, and
+  // so on. Between two days as far away, the one already past goes first
+  const distance = (date: string) => Math.abs(daysBetween(on, date))
+  const days = [...(report.data?.days ?? [])].sort(
+    (a, b) => distance(a.date) - distance(b.date) || a.date.localeCompare(b.date),
+  )
   const shiftsCount = days.reduce((n, d) => n + d.shifts.length, 0)
   const entriesCount = days.reduce((n, d) => n + d.entries.filter((e) => e.status !== 'VOIDED').length, 0)
 

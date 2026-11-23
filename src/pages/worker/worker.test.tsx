@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import type { TimeEntry } from '../../api/types'
-import { addDays, zonedTime } from '../../lib/time'
+import { addDays, zonedTime, zonedToday } from '../../lib/time'
 import { json, mockApi, noContent, renderApp, user, type Call, type Route } from '../../test/helpers'
 
 const lucia = user(5, 'WORKER')
@@ -312,6 +312,34 @@ describe('the events a worker is on', () => {
 })
 
 describe('My hours', () => {
+  it('puts the day closest to today first, on either side of it', async () => {
+    const today = zonedToday(venue.timeZone)
+    // Each day's shift starts at a different hour, which tells the days apart on the page
+    const day = (date: string, start: string) => ({
+      date,
+      plannedMinutes: 60,
+      workedMinutes: 0,
+      status: date > today ? 'UPCOMING' : 'MISSED',
+      shifts: [{ id: Number(start.slice(0, 2)), workerId: 5, zoneId: 7, date, startTime: `${start}:00`, endTime: '23:00:00', endsNextDay: false, durationMinutes: 60, notes: null }],
+      entries: [],
+    })
+    workerApi((call) => {
+      if (call.path === '/time-entries/me/open') return noContent()
+      if (call.path.startsWith('/reports/worker/5/days?')) {
+        return json(200, {
+          workerId: 5, firstName: 'Lucía', lastName: 'Romero', from: addDays(today, -6), to: addDays(today, 6),
+          plannedMinutes: 240, workedMinutes: 0, differenceMinutes: -240, plannedCost: null, actualCost: null,
+          days: [day(addDays(today, 3), '13:00'), day(addDays(today, 1), '12:00'), day(today, '10:00'), day(addDays(today, -1), '11:00')],
+        })
+      }
+    })
+    renderApp('/hours')
+
+    await screen.findByText(/13:00/)
+    const starts = [...document.querySelectorAll('.day-line.secondary')].map((l) => l.textContent?.match(/\d\d:00/)?.[0])
+    expect(starts).toEqual(['10:00', '11:00', '12:00', '13:00'])
+  })
+
   it('lists the days of the period with their status, corrections and history, and never asks for costs', async () => {
     const corrected = entry({
       id: 41,
