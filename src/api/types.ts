@@ -794,6 +794,8 @@ export interface NoticeShift {
   /** Ends after midnight, as in 18:00–02:00 */
   endsNextDay: boolean
   zone: string
+  /** The owner's notes; null when there are none, missing from notices older than notes */
+  notes?: string | null
 }
 
 /** An event as a notification describes it; dateTime is local, "2030-05-10T19:00" */

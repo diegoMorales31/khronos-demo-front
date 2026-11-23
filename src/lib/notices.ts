@@ -29,11 +29,19 @@ export function describeNotice(notice: Notice, t: Messages, fmt: Fmt): NoticeTex
         title: t.inbox.assigned(notice.data.shifts.length, notice.data.events.length),
         lines: [...notice.data.shifts.map((s) => shiftLine(s, fmt)), ...notice.data.events.map((e) => eventLine(e, fmt))],
       }
-    case 'SHIFT_CHANGED':
+    case 'SHIFT_CHANGED': {
+      const { before, after } = notice.data
+      // An edit of only the notes leaves both lines alike, so the new notes are said after them
+      const notesChanged = (before.notes ?? null) !== (after.notes ?? null)
       return {
         title: t.inbox.shiftChanged,
-        lines: [`${t.inbox.before}: ${shiftLine(notice.data.before, fmt)}`, `${t.inbox.now}: ${shiftLine(notice.data.after, fmt)}`],
+        lines: [
+          `${t.inbox.before}: ${shiftLine(before, fmt)}`,
+          `${t.inbox.now}: ${shiftLine(after, fmt)}`,
+          ...(notesChanged ? [after.notes ? `${t.inbox.notes}: ${after.notes}` : t.inbox.notesRemoved] : []),
+        ],
       }
+    }
     case 'SHIFT_CANCELLED':
       return { title: t.inbox.shiftCancelled, lines: [shiftLine(notice.data.shift, fmt)] }
     case 'EVENT_CHANGED':

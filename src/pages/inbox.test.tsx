@@ -61,6 +61,23 @@ describe('the in-app notifications', () => {
     expect(screen.getAllByLabelText('Sin leer')).toHaveLength(2)
   })
 
+  it('says the new notes of a shift when only they changed', async () => {
+    const notesOnly: Notice = {
+      id: 11,
+      type: 'SHIFT_CHANGED',
+      data: { before: { ...shift, notes: null }, after: { ...shift, notes: 'Abrir la terraza' } },
+      createdAt: '2030-05-02T10:00:00Z',
+      readAt: null,
+    }
+    workerApi((call) =>
+      call.path === '/notifications' ? json(200, { items: [notesOnly], unreadCount: 1, hasMore: false }) : undefined,
+    )
+    renderApp('/notifications')
+
+    expect(await screen.findByText('Notas: Abrir la terraza')).toBeTruthy()
+    expect(screen.getByText('Ahora: vie, 10 may · 18:00–02:00 (+1) · Barra')).toBeTruthy()
+  })
+
   it('words a global event told to everyone, without a zone', async () => {
     const meeting = { title: 'Reunión de equipo', dateTime: '2030-05-10T09:00', zone: null }
     const announced: Notice = { id: 10, type: 'EVENT_ANNOUNCED', data: { events: [meeting] }, createdAt: '2030-05-02T10:00:00Z', readAt: null }

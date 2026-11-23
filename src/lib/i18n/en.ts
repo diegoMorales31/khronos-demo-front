@@ -1504,6 +1504,9 @@ export const en: Messages = {
     eventsAnnounced: (n: number, title: string) => (n === 1 ? `New event for everyone: ${title}` : `${n} new events for everyone`),
     before: 'Before',
     now: 'Now',
+    /** Before a shift's new notes */
+    notes: 'Notes',
+    notesRemoved: 'The notes have been removed',
     reasons: {
       EVENT_CANCELLED: 'The event has been cancelled.',
       NO_COVERING_SHIFT: 'You no longer have a shift that covers this event.',

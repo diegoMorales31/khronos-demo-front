@@ -1539,6 +1539,9 @@ export const es = {
     eventsAnnounced: (n: number, title: string) => (n === 1 ? `Nuevo evento para todos: ${title}` : `${n} eventos nuevos para todos`),
     before: 'Antes',
     now: 'Ahora',
+    /** Before a shift's new notes */
+    notes: 'Notas',
+    notesRemoved: 'Se han quitado las notas',
     reasons: {
       EVENT_CANCELLED: 'El evento se ha cancelado.',
       NO_COVERING_SHIFT: 'Ya no tienes un turno que cubra este evento.',
