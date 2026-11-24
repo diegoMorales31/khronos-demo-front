@@ -1,18 +1,19 @@
 import { useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
-import { Plus, Trash2 } from 'lucide-react'
+import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { api } from '../api/endpoints'
 import type { WorkerRate } from '../api/types'
 import { parseRate } from '../lib/hours'
 import { useFmt, useT } from '../lib/i18n'
 import { useInvalidate, useRates } from '../lib/queries'
-import { Button, ConfirmDialog, ErrorNote, Field, Loading, useToast } from './ui'
+import { Button, ConfirmDialog, Dialog, ErrorNote, Field, Loading, useToast } from './ui'
 
 /**
  * A person's hourly rate and its history. A rate applies from its date until the next one
- * starts; one already applied is never edited, a new one is added instead. A new one from a
- * past date changes the cost of the days worked since then, so the owner confirms it first.
- * Only a rate that has not started yet, or starts today, can be removed. Owner only.
+ * starts; a pay change is a new one. A new one from a past date changes the cost of the days
+ * worked since then, so the owner confirms it first. Any rate can be edited, and removed while
+ * there is another: its days fall back to the rate before it. Costs are worked out from the
+ * rates on every read, so the hours and reports follow straight away. Owner only.
  */
 export function RatesCard({ workerId, today }: { workerId: number; today: string }) {
   const t = useT()
@@ -23,6 +24,7 @@ export function RatesCard({ workerId, today }: { workerId: number; today: string
   const [amount, setAmount] = useState('')
   const [from, setFrom] = useState(today)
   const [removing, setRemoving] = useState<WorkerRate | null>(null)
+  const [editing, setEditing] = useState<WorkerRate | null>(null)
   const [confirmingPast, setConfirmingPast] = useState(false)
 
   const list = rates.data ?? []
@@ -74,16 +76,33 @@ export function RatesCard({ workerId, today }: { workerId: number; today: string
               </span>
               {r === current && <span className="tag good">{t.rates.current}</span>}
               {r.effectiveFrom > today && <span className="tag">{t.rates.upcoming}</span>}
-              {r.effectiveFrom >= today && (
+              <div className="actions entry-actions">
                 <Button
                   size="sm"
                   variant="ghost"
-                  iconOnly
-                  icon={Trash2}
-                  aria-label={t.rates.remove(perHour(r), fmt.longInSentence(r.effectiveFrom))}
-                  onClick={() => setRemoving(r)}
-                />
-              )}
+                  icon={Pencil}
+                  className="btn-compact"
+                  aria-label={t.rates.editLabel(perHour(r), fmt.longInSentence(r.effectiveFrom))}
+                  title={t.rates.edit}
+                  onClick={() => setEditing(r)}
+                >
+                  <span className="btn-label">{t.rates.edit}</span>
+                </Button>
+                {/* The only rate is edited, never removed: every cost would turn unknown */}
+                {list.length > 1 && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    icon={Trash2}
+                    className="btn-compact"
+                    aria-label={t.rates.remove(perHour(r), fmt.longInSentence(r.effectiveFrom))}
+                    title={t.rates.removeAction}
+                    onClick={() => setRemoving(r)}
+                  >
+                    <span className="btn-label">{t.rates.removeAction}</span>
+                  </Button>
+                )}
+              </div>
             </div>
           ))}
         </div>
@@ -137,6 +156,15 @@ export function RatesCard({ workerId, today }: { workerId: number; today: string
         </ConfirmDialog>
       )}
 
+      {editing && (
+        <EditRateDialog
+          workerId={workerId}
+          rate={editing}
+          taken={list.filter((r) => r.id !== editing.id).map((r) => r.effectiveFrom)}
+          onClose={() => setEditing(null)}
+        />
+      )}
+
       {removing && (
         <ConfirmDialog
           title={t.rates.removeTitle}
@@ -152,5 +180,79 @@ export function RatesCard({ workerId, today }: { workerId: number; today: string
         </ConfirmDialog>
       )}
     </section>
+  )
+}
+
+function EditRateDialog({
+  workerId,
+  rate,
+  taken,
+  onClose,
+}: {
+  workerId: number
+  rate: WorkerRate
+  /** The start days of the person's other rates */
+  taken: string[]
+  onClose: () => void
+}) {
+  const t = useT()
+  const toast = useToast()
+  const invalidate = useInvalidate()
+  const [amount, setAmount] = useState(rate.hourlyRate.toFixed(2))
+  const [from, setFrom] = useState(rate.effectiveFrom)
+  const hourlyRate = parseRate(amount)
+  const amountError = amount.trim() && hourlyRate === null ? t.rates.amountError : undefined
+  const duplicate = taken.includes(from) ? t.rates.duplicate : undefined
+  const valid = hourlyRate !== null && !!from && !duplicate
+
+  const save = useMutation({
+    mutationFn: () => api.rates.update(workerId, rate.id, { hourlyRate: hourlyRate!, effectiveFrom: from }),
+    onSuccess: async () => {
+      // Also refetches the reports, so the costs follow the edit
+      await invalidate.rates()
+      toast(t.rates.saved)
+      onClose()
+    },
+  })
+
+  return (
+    <Dialog
+      title={t.rates.editTitle}
+      sub={t.rates.editBody}
+      onClose={onClose}
+      busy={save.isPending}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            {t.common.cancel}
+          </Button>
+          <Button variant="primary" disabled={!valid} loading={save.isPending} onClick={() => save.mutate()}>
+            {t.common.save}
+          </Button>
+        </>
+      }
+    >
+      <form className="form" onSubmit={(e) => (e.preventDefault(), valid && save.mutate())}>
+        <div className="row-2">
+          <Field label={t.rates.amount} error={amountError}>
+            {(id) => (
+              <input
+                id={id}
+                className="input mono"
+                inputMode="decimal"
+                autoComplete="off"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+              />
+            )}
+          </Field>
+          <Field label={t.rates.effectiveFrom} error={duplicate}>
+            {(id) => <input id={id} type="date" className="input mono" value={from} onChange={(e) => setFrom(e.target.value)} />}
+          </Field>
+        </div>
+        <ErrorNote error={save.error} />
+        <button type="submit" hidden />
+      </form>
+    </Dialog>
   )
 }

@@ -166,7 +166,7 @@ export interface Period {
 
 /* ---------- Hourly rates (staff cost). Only the owner and admins see them. ---------- */
 
-/** A rate applies from effectiveFrom until the next one starts. Past rates are never edited. */
+/** A rate applies from effectiveFrom until the next one starts. Editing or removing one reprices the days it covers. */
 export interface WorkerRate {
   id: number
   workerId: number

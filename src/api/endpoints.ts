@@ -160,6 +160,9 @@ export const api = {
     /** Newest first */
     byWorker: (workerId: number) => request<WorkerRate[]>('GET', `/workers/${workerId}/rates`),
     create: (workerId: number, input: WorkerRateInput) => request<WorkerRate>('POST', `/workers/${workerId}/rates`, input),
+    update: (workerId: number, rateId: number, input: WorkerRateInput) =>
+      request<WorkerRate>('PUT', `/workers/${workerId}/rates/${rateId}`, input),
+    /** 409 for the person's only rate: it is edited instead */
     remove: (workerId: number, rateId: number) => request<void>('DELETE', `/workers/${workerId}/rates/${rateId}`),
   },
   timeEntries: {
