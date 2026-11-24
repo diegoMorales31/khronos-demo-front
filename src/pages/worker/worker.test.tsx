@@ -63,26 +63,33 @@ afterEach(() => {
 
 describe('clocking in from the phone', () => {
   it('shows the person is out, clocks in with one tap and says so straight away', async () => {
-    let open: TimeEntry | null = null
-    const calls = workerApi((call) => {
-      if (call.path === '/time-entries/me/open') return open ? json(200, open) : noContent()
-      if (call.method === 'POST' && call.path === '/time-entries/clock-in') {
-        open = entry()
-        return json(201, open)
-      }
-    })
-    renderApp('/')
-    expect(await screen.findByText('Fuera')).toBeTruthy()
-    expect(screen.getByText('Solo se guarda la hora. Khronos no usa tu ubicación.')).toBeTruthy()
+    // A minute after the fixture's clock-in: on the real clock it ages past 24 hours and loses its clock-out button
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-11-20T17:03:00Z'))
+    try {
+      let open: TimeEntry | null = null
+      const calls = workerApi((call) => {
+        if (call.path === '/time-entries/me/open') return open ? json(200, open) : noContent()
+        if (call.method === 'POST' && call.path === '/time-entries/clock-in') {
+          open = entry()
+          return json(201, open)
+        }
+      })
+      renderApp('/')
+      expect(await screen.findByText('Fuera')).toBeTruthy()
+      expect(screen.getByText('Solo se guarda la hora. Khronos no usa tu ubicación.')).toBeTruthy()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Fichar entrada' }))
-    // Shown on the venue's clock (Madrid), whatever the device's zone
-    expect(await screen.findByText('Dentro desde las 18:02')).toBeTruthy()
-    expect(screen.getByText('Entrada fichada a las 18:02')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Fichar salida' })).toBeTruthy()
-    const post = calls.find((c) => c.path === '/time-entries/clock-in')!
-    expect(post.body).toEqual({})
-    expect(post.headers.Authorization).toBe('Bearer test-token')
+      fireEvent.click(screen.getByRole('button', { name: 'Fichar entrada' }))
+      // Shown on the venue's clock (Madrid), whatever the device's zone
+      expect(await screen.findByText('Dentro desde las 18:02')).toBeTruthy()
+      expect(screen.getByText('Entrada fichada a las 18:02')).toBeTruthy()
+      expect(screen.getByRole('button', { name: 'Fichar salida' })).toBeTruthy()
+      const post = calls.find((c) => c.path === '/time-entries/clock-in')!
+      expect(post.body).toEqual({})
+      expect(post.headers.Authorization).toBe('Bearer test-token')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('shows how long the person has been in and asks for the break on the way out', async () => {

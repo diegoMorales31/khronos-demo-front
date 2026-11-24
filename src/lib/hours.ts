@@ -20,19 +20,6 @@ export interface HoursSort {
   direction: SortDirection
 }
 
-export const HOURS_SORT_KEYS: HoursSortKey[] = [
-  'name',
-  'planned',
-  'worked',
-  'difference',
-  'late',
-  'missed',
-  'unplanned',
-  'open',
-  'rate',
-  'cost',
-]
-
 /** "12,50", "12.5" or "12 €" to 12.5; null unless above 0 with two decimals at most */
 export function parseRate(text: string): number | null {
   const plain = text.trim().replace(/[\s€]/g, '').replace(',', '.')
