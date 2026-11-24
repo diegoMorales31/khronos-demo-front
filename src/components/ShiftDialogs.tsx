@@ -1,12 +1,42 @@
 import { useMemo, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
-import { ChevronLeft, ChevronRight, Trash2 } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Moon, Trash2 } from 'lucide-react'
 import { ApiError } from '../api/client'
 import { api } from '../api/endpoints'
 import type { Shift, ShiftInput, Zone } from '../api/types'
-import { useInvalidate, type StaffMember } from '../lib/queries'
-import { addDays, durationLabel, fmt, hhmm, minutes, today, weekDays } from '../lib/time'
-import { Avatar, Button, ConfirmDialog, Dialog, ErrorNote, Field, pluralize, useToast } from './ui'
+import { useAssignments, useEvents, useInvalidate, type StaffMember } from '../lib/queries'
+import { useFmt, useT, type Messages } from '../lib/i18n'
+import { addDays, durationLabel, endsNextDay, eventDate, eventTime, hhmm, shiftCovers, shiftTimeIssue, weekDays, zonedToday } from '../lib/time'
+import { Avatar, Button, ConfirmDialog, Dialog, ErrorNote, Field, ShiftTimes, useToast } from './ui'
+
+/**
+ * What the times of a shift mean. An end at or before the start is on the next day
+ * (18:00–02:00 is 8 hours); the same time twice and more than 16 hours are refused.
+ */
+function shiftTimes(startTime: string, endTime: string, t: Messages) {
+  const issue = shiftTimeIssue(startTime, endTime)
+  const error = issue === 'same-time' ? t.shiftBatch.sameTime : issue === 'too-long' ? t.shiftBatch.tooLong : undefined
+  const complete = !!startTime && !!endTime
+  const duration = complete && !issue ? durationLabel(startTime, endTime) : ''
+  const overnight = complete && !issue && endsNextDay(startTime, endTime)
+  const hint = !duration ? undefined : overnight ? t.shiftBatch.nextDayHint : t.shiftBatch.lasts(duration)
+  return { error, duration, overnight, hint }
+}
+
+/** Said out loud when a shift runs past midnight; the region is always there so the change is announced */
+function OvernightNote({ overnight, endTime, duration }: { overnight: boolean; endTime: string; duration: string }) {
+  const t = useT()
+  return (
+    <div aria-live="polite">
+      {overnight && (
+        <div className="notice info">
+          <Moon size={16} strokeWidth={1.5} />
+          <span>{t.shiftBatch.overnight(endTime, duration)}</span>
+        </div>
+      )}
+    </div>
+  )
+}
 
 export interface ShiftDraft {
   workerIds?: number[]
@@ -14,89 +44,162 @@ export interface ShiftDraft {
   dates?: string[]
   startTime?: string
   endTime?: string
+  /** Events to put the people on too, when the shift is added for them */
+  eventIds?: number[]
 }
 
 /**
  * Schedules several people on several days in one go. The API saves the batch in a single
  * transaction, so if one shift clashes nothing is saved and the failing row is pointed out.
+ * The people can also be put on the events the new shift covers, in the same request, so each
+ * gets one notification with their shifts and events.
  */
+/** What the owner wants the people to know about the shift; they see it on their schedule */
+function NotesField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const t = useT()
+  return (
+    <Field label={t.shiftBatch.notes} hint={t.shiftBatch.notesHint}>
+      {(id) => (
+        <textarea
+          id={id}
+          className="textarea"
+          maxLength={500}
+          placeholder={t.shiftBatch.notesPlaceholder}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      )}
+    </Field>
+  )
+}
+
 export function ShiftBatchDialog({
   staff,
   zones,
   anchorDate,
   draft,
+  timeZone,
   onClose,
 }: {
   staff: StaffMember[]
   zones: Zone[]
   anchorDate: string
   draft?: ShiftDraft
+  /** The venue's, which says which days have passed */
+  timeZone: string
   onClose: () => void
 }) {
+  const t = useT()
+  const fmt = useFmt()
   const invalidate = useInvalidate()
   const toast = useToast()
   const active = staff.filter((s) => s.isActive)
-  const [week, setWeek] = useState(anchorDate)
+  const now = zonedToday(timeZone)
+  // Shifts cannot be planned in the past, so a past day from the board or a draft is dropped
+  const requestedDates = draft?.dates ?? [anchorDate]
+  const droppedPast = requestedDates.some((d) => d < now)
+  const [week, setWeek] = useState(anchorDate < now ? now : anchorDate)
   const [workerIds, setWorkerIds] = useState<number[]>(draft?.workerIds ?? [])
   const [zoneId, setZoneId] = useState<number | ''>(draft?.zoneId ?? zones[0]?.id ?? '')
-  const [dates, setDates] = useState<string[]>(draft?.dates ?? [anchorDate])
+  const [dates, setDates] = useState<string[]>(() => requestedDates.filter((d) => d >= now))
   const [startTime, setStartTime] = useState(draft?.startTime ?? '09:00')
   const [endTime, setEndTime] = useState(draft?.endTime ?? '17:00')
   const [failedIndex, setFailedIndex] = useState<number | null>(null)
+  const [eventIds, setEventIds] = useState<number[]>(draft?.eventIds ?? [])
+  const [notes, setNotes] = useState('')
 
-  const timeError = startTime && endTime && minutes(endTime) <= minutes(startTime) ? 'Ends before it starts' : undefined
+  const times = shiftTimes(startTime, endTime, t)
+  const timeError = times.error
 
   const batch: ShiftInput[] = useMemo(() => {
     if (!zoneId) return []
-    const sortedDates = [...dates].sort()
-    return sortedDates.flatMap((date) =>
-      workerIds.map((workerId) => ({ workerId, zoneId, date, startTime, endTime })),
+    // Checked again here in case the dialog stays open past midnight
+    const upcomingDates = dates.filter((d) => d >= now).sort()
+    return upcomingDates.flatMap((date) =>
+      workerIds.map((workerId) => ({ workerId, zoneId, date, startTime, endTime, notes: notes.trim() || null })),
     )
-  }, [dates, workerIds, zoneId, startTime, endTime])
+  }, [dates, workerIds, zoneId, startTime, endTime, notes, now])
+
+  // Events the new shift covers on the days picked; a night shift reaches into the next day
+  const venueId = zones[0]?.establishmentId
+  const sortedDates = [...dates].sort()
+  const eventRange = { from: sortedDates[0] ?? now, to: addDays(sortedDates[sortedDates.length - 1] ?? now, 1) }
+  const wantEvents = !!zoneId && dates.length > 0 && !timeError
+  const events = useEvents(wantEvents ? venueId : undefined, eventRange)
+  const assignments = useAssignments(wantEvents ? venueId : undefined, eventRange)
+  const eventsLoading = events.isLoading || events.isPlaceholderData || assignments.loading
+  const coverable = useMemo(
+    () =>
+      !wantEvents
+        ? []
+        : (events.data ?? []).filter(
+            (e) =>
+              eventDate(e.dateTime) >= now &&
+              dates.some((date) => shiftCovers({ zoneId: Number(zoneId), date, startTime, endTime }, e)),
+          ),
+    [wantEvents, events.data, dates, zoneId, startTime, endTime, now],
+  )
+  // People already on an event are left out of it, which the API would otherwise refuse
+  const pairs = coverable
+    .filter((e) => eventIds.includes(e.id))
+    .flatMap((e) =>
+      workerIds
+        .filter((workerId) => !assignments.byEvent.get(e.id)?.some((a) => a.workerId === workerId))
+        .map((workerId) => ({ workerId, eventId: e.id })),
+    )
 
   const mutation = useMutation({
-    mutationFn: () => api.shifts.create(batch),
+    mutationFn: async () => {
+      if (pairs.length === 0) return { shifts: await api.shifts.create(batch), assignments: [] }
+      return api.shifts.createWithEvents({ shifts: batch, assignments: pairs })
+    },
     onMutate: () => setFailedIndex(null),
     onSuccess: async (created) => {
       await invalidate.schedule()
-      toast(`${pluralize(created.length, 'shift')} added`)
+      toast(
+        created.assignments.length
+          ? t.shiftBatch.addedWithEvents(created.shifts.length, created.assignments.length)
+          : t.shiftBatch.added(created.shifts.length),
+      )
       onClose()
     },
-    onError: (e) => setFailedIndex(e instanceof ApiError ? e.batchIndex : null),
+    // Only a shift's index points at a row of the preview
+    onError: (e) => setFailedIndex(e instanceof ApiError && e.batchItem === 'Shift' ? e.batchIndex : null),
   })
 
   const toggle = <T,>(list: T[], value: T) =>
     list.includes(value) ? list.filter((v) => v !== value) : [...list, value]
 
-  const nameOf = (id: number) => staff.find((s) => s.userId === id)?.name ?? `Worker ${id}`
+  const nameOf = (id: number) => staff.find((s) => s.userId === id)?.name ?? t.common.unknownPerson(id)
   const zoneName = zones.find((z) => z.id === zoneId)?.name
-  const canSave = batch.length > 0 && !timeError
+  const canSave = batch.length > 0 && !timeError && !(eventIds.length > 0 && eventsLoading)
 
   return (
     <Dialog
-      title="Add shifts"
-      sub="Pick the people and the days. One shift is made for each person on each day."
+      title={t.shiftBatch.title}
+      sub={t.shiftBatch.sub}
       onClose={onClose}
+      busy={mutation.isPending}
       wide
       footer={
         <>
           <span className="spacer muted">
-            {batch.length > 0 ? `${pluralize(batch.length, 'shift')} · ${durationLabel(startTime, endTime)} each` : ''}
+            {batch.length > 0 && times.duration ? t.shiftBatch.summary(batch.length, times.duration) : ''}
           </span>
           <Button variant="ghost" onClick={onClose}>
-            Cancel
+            {t.common.cancel}
           </Button>
           <Button variant="primary" disabled={!canSave} loading={mutation.isPending} onClick={() => mutation.mutate()}>
-            {batch.length > 1 ? `Add ${batch.length} shifts` : 'Add shift'}
+            {t.shiftBatch.submit(batch.length)}
           </Button>
         </>
       }
     >
       <div className="form">
         <div className="field">
-          <span className="label">People</span>
+          <span className="label">{t.shiftBatch.people}</span>
           {active.length === 0 ? (
-            <span className="hint">Nobody active on the team yet. Add people from the Team page first.</span>
+            <span className="hint">{t.shiftBatch.nobodyActive}</span>
           ) : (
             <div className="chips">
               {active.map((s) => (
@@ -116,13 +219,13 @@ export function ShiftBatchDialog({
 
         <div className="field">
           <div className="label" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span>Days</span>
+            <span>{t.shiftBatch.days}</span>
             <span className="actions">
-              <Button size="sm" variant="ghost" iconOnly icon={ChevronLeft} onClick={() => setWeek(addDays(week, -7))} aria-label="Previous week" />
+              <Button size="sm" variant="ghost" iconOnly icon={ChevronLeft} onClick={() => setWeek(addDays(week, -7))} aria-label={t.common.previousWeek} />
               <span className="mono muted" style={{ fontSize: 12 }}>
                 {fmt.week(week)}
               </span>
-              <Button size="sm" variant="ghost" iconOnly icon={ChevronRight} onClick={() => setWeek(addDays(week, 7))} aria-label="Next week" />
+              <Button size="sm" variant="ghost" iconOnly icon={ChevronRight} onClick={() => setWeek(addDays(week, 7))} aria-label={t.common.nextWeek} />
             </span>
           </div>
           <div className="chips">
@@ -132,26 +235,28 @@ export function ShiftBatchDialog({
                 className="chip plain"
                 aria-pressed={dates.includes(d)}
                 onClick={() => setDates((list) => toggle(list, d))}
-                disabled={d < today()}
+                disabled={d < now}
               >
                 {fmt.weekday(d)} <span className="sub">{fmt.dayNumber(d)}</span>
               </button>
             ))}
           </div>
+          {droppedPast && <span className="hint">{t.shiftBatch.pastSkipped}</span>}
           {dates.some((d) => !weekDays(week).includes(d)) && (
             <span className="hint">
-              Also selected:{' '}
-              {dates
-                .filter((d) => !weekDays(week).includes(d))
-                .sort()
-                .map(fmt.day)
-                .join(', ')}
+              {t.shiftBatch.alsoSelected(
+                dates
+                  .filter((d) => !weekDays(week).includes(d))
+                  .sort()
+                  .map(fmt.day)
+                  .join(', '),
+              )}
             </span>
           )}
         </div>
 
         <div className="row-3">
-          <Field label="Zone">
+          <Field label={t.shiftBatch.zone}>
             {(id) => (
               <select id={id} className="select" value={zoneId} onChange={(e) => setZoneId(Number(e.target.value))}>
                 {zones.map((z) => (
@@ -162,12 +267,12 @@ export function ShiftBatchDialog({
               </select>
             )}
           </Field>
-          <Field label="Starts">
+          <Field label={t.shiftBatch.starts}>
             {(id) => (
               <input id={id} type="time" className="input mono" value={startTime} onChange={(e) => setStartTime(e.target.value)} />
             )}
           </Field>
-          <Field label="Ends" error={timeError} hint="Same day, before midnight">
+          <Field label={t.shiftBatch.ends} error={timeError} hint={times.hint}>
             {(id) => (
               <input
                 id={id}
@@ -180,17 +285,51 @@ export function ShiftBatchDialog({
             )}
           </Field>
         </div>
+        <OvernightNote overnight={times.overnight} endTime={endTime} duration={times.duration} />
+        <NotesField value={notes} onChange={setNotes} />
 
-        {batch.length > 0 && (
+        {wantEvents && (
           <div className="field">
-            <span className="label">Preview</span>
+            <span className="label">{t.shiftBatch.events}</span>
+            {eventsLoading ? (
+              <span className="hint" aria-busy="true">
+                {t.shiftBatch.loadingEvents}
+              </span>
+            ) : coverable.length === 0 ? (
+              <span className="hint">{t.shiftBatch.noEvents}</span>
+            ) : (
+              <>
+                <div className="chips">
+                  {coverable.map((e) => (
+                    <button
+                      key={e.id}
+                      className="chip plain"
+                      aria-pressed={eventIds.includes(e.id)}
+                      onClick={() => setEventIds((list) => toggle(list, e.id))}
+                    >
+                      {e.title}{' '}
+                      <span className="sub">
+                        {fmt.day(eventDate(e.dateTime))} · {eventTime(e.dateTime)}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+                <span className="hint">{t.shiftBatch.eventsHint}</span>
+              </>
+            )}
+          </div>
+        )}
+
+        {batch.length > 0 && !timeError && (
+          <div className="field">
+            <span className="label">{t.shiftBatch.preview}</span>
             <div className="batch-preview">
               {batch.map((s, i) => (
                 <div key={`${s.workerId}-${s.date}`} className={i === failedIndex ? 'list-row failed' : 'list-row'}>
                   <span style={{ flex: 1 }}>{nameOf(s.workerId)}</span>
                   <span className="muted">{zoneName}</span>
-                  <span className="mono secondary" style={{ minWidth: 200, textAlign: 'right' }}>
-                    {fmt.day(s.date)} · {s.startTime}–{s.endTime}
+                  <span className="mono secondary when">
+                    {fmt.day(s.date)} · <ShiftTimes startTime={s.startTime} endTime={s.endTime} />
                   </span>
                 </div>
               ))}
@@ -215,6 +354,7 @@ export function ShiftEditDialog({
   zones: Zone[]
   onClose: () => void
 }) {
+  const t = useT()
   const invalidate = useInvalidate()
   const toast = useToast()
   const [form, setForm] = useState<ShiftInput>({
@@ -223,16 +363,18 @@ export function ShiftEditDialog({
     date: shift.date,
     startTime: hhmm(shift.startTime),
     endTime: hhmm(shift.endTime),
+    notes: shift.notes ?? '',
   })
   const [confirmDelete, setConfirmDelete] = useState(false)
   const set = <K extends keyof ShiftInput>(k: K, v: ShiftInput[K]) => setForm((f) => ({ ...f, [k]: v }))
-  const timeError = minutes(form.endTime) <= minutes(form.startTime) ? 'Ends before it starts' : undefined
+  const times = shiftTimes(form.startTime, form.endTime, t)
+  const timeError = times.error
 
   const save = useMutation({
-    mutationFn: () => api.shifts.update(shift.id, form),
+    mutationFn: () => api.shifts.update(shift.id, { ...form, notes: form.notes?.trim() || null }),
     onSuccess: async () => {
       await invalidate.schedule()
-      toast('Shift updated')
+      toast(t.shiftEdit.updated)
       onClose()
     },
   })
@@ -240,44 +382,44 @@ export function ShiftEditDialog({
   if (confirmDelete) {
     return (
       <ConfirmDialog
-        title="Remove this shift"
-        confirmLabel="Remove shift"
+        title={t.shiftEdit.removeTitle}
+        confirmLabel={t.shiftEdit.removeConfirm}
         onClose={() => setConfirmDelete(false)}
         onConfirm={async () => {
           await api.shifts.remove(shift.id)
           await invalidate.schedule()
-          toast('Shift removed')
+          toast(t.shiftEdit.removed)
           onClose()
         }}
       >
-        {staff.find((s) => s.userId === shift.workerId)?.name ?? 'This person'} will get an email, and any events this
-        shift covered will lose them.
+        {t.shiftEdit.removeBody(staff.find((s) => s.userId === shift.workerId)?.name ?? null)}
       </ConfirmDialog>
     )
   }
 
   return (
     <Dialog
-      title="Edit shift"
-      sub="If the new times no longer cover an event this person is on, they are taken off it."
+      title={t.shiftEdit.title}
+      sub={t.shiftEdit.sub}
       onClose={onClose}
+      busy={save.isPending}
       footer={
         <>
           <Button variant="danger" icon={Trash2} className="spacer" onClick={() => setConfirmDelete(true)}>
-            Remove
+            {t.shiftEdit.remove}
           </Button>
           <Button variant="ghost" onClick={onClose}>
-            Cancel
+            {t.common.cancel}
           </Button>
           <Button variant="primary" loading={save.isPending} disabled={!!timeError} onClick={() => save.mutate()}>
-            Save
+            {t.common.save}
           </Button>
         </>
       }
     >
       <div className="form">
         <div className="row-2">
-          <Field label="Person">
+          <Field label={t.shiftEdit.person}>
             {(id) => (
               <select id={id} className="select" value={form.workerId} onChange={(e) => set('workerId', Number(e.target.value))}>
                 {staff
@@ -290,7 +432,7 @@ export function ShiftEditDialog({
               </select>
             )}
           </Field>
-          <Field label="Zone">
+          <Field label={t.shiftBatch.zone}>
             {(id) => (
               <select id={id} className="select" value={form.zoneId} onChange={(e) => set('zoneId', Number(e.target.value))}>
                 {zones.map((z) => (
@@ -303,15 +445,15 @@ export function ShiftEditDialog({
           </Field>
         </div>
         <div className="row-3">
-          <Field label="Date">
+          <Field label={t.shiftEdit.date}>
             {(id) => <input id={id} type="date" className="input mono" value={form.date} onChange={(e) => set('date', e.target.value)} />}
           </Field>
-          <Field label="Starts">
+          <Field label={t.shiftBatch.starts}>
             {(id) => (
               <input id={id} type="time" className="input mono" value={form.startTime} onChange={(e) => set('startTime', e.target.value)} />
             )}
           </Field>
-          <Field label="Ends" error={timeError}>
+          <Field label={t.shiftBatch.ends} error={timeError} hint={times.hint}>
             {(id) => (
               <input
                 id={id}
@@ -324,40 +466,52 @@ export function ShiftEditDialog({
             )}
           </Field>
         </div>
+        <OvernightNote overnight={times.overnight} endTime={form.endTime} duration={times.duration} />
+        <NotesField value={form.notes ?? ''} onChange={(v) => set('notes', v)} />
         <ErrorNote error={save.error} />
       </div>
     </Dialog>
   )
 }
 
-/** Repeats last week's rota on the week shown, skipping people who are no longer active */
+/**
+ * Repeats last week's rota on the week shown, skipping people who are no longer active.
+ * Night shifts keep their times, so they still end the next day.
+ */
 export function CopyWeekDialog({
   shifts,
   staff,
   zones,
   targetWeekDate,
+  timeZone,
   onClose,
 }: {
   shifts: Shift[]
   staff: StaffMember[]
   zones: Zone[]
   targetWeekDate: string
+  /** The venue's, which says which days have passed */
+  timeZone: string
   onClose: () => void
 }) {
+  const t = useT()
+  const fmt = useFmt()
   const invalidate = useInvalidate()
   const toast = useToast()
   const target = weekDays(targetWeekDate)
   const source = weekDays(addDays(targetWeekDate, -7))
   const activeIds = new Set(staff.filter((s) => s.isActive).map((s) => s.userId))
   const sourceShifts = shifts.filter((s) => source.includes(s.date))
+  const day = zonedToday(timeZone)
   const batch: ShiftInput[] = sourceShifts
-    .filter((s) => activeIds.has(s.workerId) && addDays(s.date, 7) >= today())
+    .filter((s) => activeIds.has(s.workerId) && addDays(s.date, 7) >= day)
     .map((s) => ({
       workerId: s.workerId,
       zoneId: s.zoneId,
       date: addDays(s.date, 7),
       startTime: hhmm(s.startTime),
       endTime: hhmm(s.endTime),
+      notes: s.notes,
     }))
   const skipped = sourceShifts.length - batch.length
   const alreadyThere = shifts.filter((s) => target.includes(s.date)).length
@@ -368,43 +522,43 @@ export function CopyWeekDialog({
     onMutate: () => setFailedIndex(null),
     onSuccess: async (created) => {
       await invalidate.schedule()
-      toast(`${pluralize(created.length, 'shift')} copied`)
+      toast(t.copyWeek.copied(created.length))
       onClose()
     },
     onError: (e) => setFailedIndex(e instanceof ApiError ? e.batchIndex : null),
   })
 
-  const nameOf = (id: number) => staff.find((s) => s.userId === id)?.name ?? `Worker ${id}`
+  const nameOf = (id: number) => staff.find((s) => s.userId === id)?.name ?? t.common.unknownPerson(id)
   const zoneOf = (id: number) => zones.find((z) => z.id === id)?.name ?? ''
 
   return (
     <Dialog
-      title="Copy last week"
-      sub={`Repeats the rota of ${fmt.week(source[0])} on ${fmt.week(target[0])}.`}
+      title={t.copyWeek.title}
+      sub={t.copyWeek.sub(fmt.week(source[0]), fmt.week(target[0]))}
       onClose={onClose}
+      busy={mutation.isPending}
       wide
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Cancel
+            {t.common.cancel}
           </Button>
           <Button variant="primary" disabled={batch.length === 0} loading={mutation.isPending} onClick={() => mutation.mutate()}>
-            {batch.length ? `Copy ${pluralize(batch.length, 'shift')}` : 'Nothing to copy'}
+            {t.copyWeek.submit(batch.length)}
           </Button>
         </>
       }
     >
       <div className="form">
         {sourceShifts.length === 0 ? (
-          <div className="notice info">Last week has no shifts in this venue.</div>
+          <div className="notice info">{t.copyWeek.empty}</div>
         ) : (
           <>
             {(skipped > 0 || alreadyThere > 0) && (
               <div className="notice info">
                 <span>
-                  {skipped > 0 && `${pluralize(skipped, 'shift')} left out because the person is inactive or the day has passed. `}
-                  {alreadyThere > 0 &&
-                    `This week already has ${pluralize(alreadyThere, 'shift')}; any copy that overlaps one stops the whole copy.`}
+                  {skipped > 0 && t.copyWeek.skipped(skipped)}
+                  {alreadyThere > 0 && t.copyWeek.alreadyThere(alreadyThere)}
                 </span>
               </div>
             )}
@@ -413,8 +567,8 @@ export function CopyWeekDialog({
                 <div key={i} className={i === failedIndex ? 'list-row failed' : 'list-row'}>
                   <span style={{ flex: 1 }}>{nameOf(s.workerId)}</span>
                   <span className="muted">{zoneOf(s.zoneId)}</span>
-                  <span className="mono secondary" style={{ minWidth: 200, textAlign: 'right' }}>
-                    {fmt.day(s.date)} · {s.startTime}–{s.endTime}
+                  <span className="mono secondary when">
+                    {fmt.day(s.date)} · <ShiftTimes startTime={s.startTime} endTime={s.endTime} />
                   </span>
                 </div>
               ))}

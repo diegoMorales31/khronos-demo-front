@@ -1,4 +1,5 @@
 import {
+  cloneElement,
   createContext,
   useCallback,
   useContext,
@@ -13,6 +14,16 @@ import {
 import { createPortal } from 'react-dom'
 import { AlertCircle, Check, Loader2, X, type LucideIcon } from 'lucide-react'
 import { ApiError } from '../api/client'
+import {
+  cashRefusalMessage,
+  fieldErrorsMessage,
+  inventoryRefusalMessage,
+  knownApiMessage,
+  planRefusalMessage,
+  translateApiMessage,
+} from '../lib/apiMessages'
+import { useT, type Messages } from '../lib/i18n'
+import { endsNextDay, hhmm } from '../lib/time'
 
 type ButtonVariant = 'default' | 'primary' | 'ghost' | 'danger'
 
@@ -58,6 +69,15 @@ export function Button({
   )
 }
 
+interface FieldControlProps {
+  'aria-describedby'?: string
+  'aria-invalid'?: boolean | 'true' | 'false'
+}
+
+/**
+ * A labelled control. The error, or else the hint, is linked to the control with
+ * aria-describedby, and an error also marks it aria-invalid, so screen readers read both.
+ */
 export function Field({
   label,
   hint,
@@ -67,15 +87,51 @@ export function Field({
   label: string
   hint?: string
   error?: string
-  children: (id: string) => ReactElement
+  children: (id: string) => ReactElement<FieldControlProps>
 }) {
   const id = useId()
+  const noteId = `${id}-note`
+  const control = children(id)
+  const note = error || hint
+  const describedBy = [control.props['aria-describedby'], note ? noteId : null].filter(Boolean).join(' ')
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
-      {children(id)}
-      {error ? <span className="error">{error}</span> : hint ? <span className="hint">{hint}</span> : null}
+      {cloneElement(control, {
+        'aria-describedby': describedBy || undefined,
+        'aria-invalid': error ? true : control.props['aria-invalid'],
+      })}
+      {error ? (
+        <span id={noteId} className="error">
+          {error}
+        </span>
+      ) : hint ? (
+        <span id={noteId} className="hint">
+          {hint}
+        </span>
+      ) : null}
     </div>
+  )
+}
+
+/** "+1" after a time that falls on the next day; screen readers hear the words instead */
+export function NextDay() {
+  const t = useT()
+  return (
+    <span className="next-day" title={t.board.nextDay}>
+      <span aria-hidden>+1</span>
+      <span className="visually-hidden"> {t.board.nextDay}</span>
+    </span>
+  )
+}
+
+/** A shift's times, "18:00–02:00+1", with the mark when it ends the next day */
+export function ShiftTimes({ startTime, endTime }: { startTime: string; endTime: string }) {
+  return (
+    <>
+      {hhmm(startTime)}–{hhmm(endTime)}
+      {endsNextDay(startTime, endTime) && <NextDay />}
+    </>
   )
 }
 
@@ -120,25 +176,45 @@ export function Empty({
   )
 }
 
-export function errorMessage(error: unknown): string {
-  if (error instanceof ApiError) return error.message
+/**
+ * Errors written by the API are shown as they come (in English), except the clock-in ones the
+ * app knows, which are worded in the current language like the errors the app detects itself.
+ */
+export function errorMessage(error: unknown, t: Messages): string {
+  if (typeof error === 'string') return error
+  if (error instanceof ApiError) {
+    if (error.kind === 'network') return t.errors.network
+    if (error.kind === 'server') return t.errors.server
+    if (error.kind === 'rate-limited') return t.errors.rateLimited(error.retryAfter === null ? null : t.common.wait(error.retryAfter))
+    return (
+      knownApiMessage(error.message, t) ??
+      planRefusalMessage(error, t) ??
+      cashRefusalMessage(error, t) ??
+      (error.status === 409 ? inventoryRefusalMessage(error, t) : null) ??
+      (error.status === 400 ? fieldErrorsMessage(error.fieldErrors, t) : null) ??
+      translateApiMessage(error.message, t) ??
+      error.message
+    )
+  }
   if (error instanceof Error) return error.message
-  return 'Something went wrong'
+  return t.errors.generic
 }
 
 export function ErrorNote({ error }: { error: unknown }) {
+  const t = useT()
   if (!error) return null
   return (
     <div className="notice" role="alert">
       <AlertCircle size={16} strokeWidth={1.5} />
-      <span>{errorMessage(error)}</span>
+      <span>{errorMessage(error, t)}</span>
     </div>
   )
 }
 
 export function Loading({ rows = 3 }: { rows?: number }) {
+  const t = useT()
   return (
-    <div className="form" aria-busy="true" aria-label="Loading">
+    <div className="form" aria-busy="true" aria-label={t.common.loading}>
       {Array.from({ length: rows }, (_, i) => (
         <div key={i} className="skeleton" style={{ height: 44, opacity: 1 - i * 0.2 }} />
       ))}
@@ -146,23 +222,65 @@ export function Loading({ rows = 3 }: { rows?: number }) {
   )
 }
 
-function useEscape(onClose: () => void) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [onClose])
-}
+/** Open dialogs and drawers, top-most last. Only the top one answers Escape and Tab. */
+const modalStack: object[] = []
 
-function useFocusOnOpen() {
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
+/**
+ * Modal behaviour shared by Dialog and Drawer: focus moves in on open, Tab stays inside,
+ * Escape closes unless a save is running, and focus goes back to what opened it on close.
+ */
+function useModal(onClose: () => void, busy: boolean) {
   const ref = useRef<HTMLDivElement>(null)
+  const latest = useRef({ onClose, busy })
+  useEffect(() => {
+    latest.current = { onClose, busy }
+  })
+
   useEffect(() => {
     const el = ref.current
     if (!el) return
+    const token = {}
+    modalStack.push(token)
+    const returnTo = document.activeElement instanceof HTMLElement ? document.activeElement : null
     const target = el.querySelector<HTMLElement>('[data-autofocus], input, select, textarea') ?? el
     target.focus()
+
+    const onKey = (e: KeyboardEvent) => {
+      if (modalStack[modalStack.length - 1] !== token) return
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        if (!latest.current.busy) latest.current.onClose()
+        return
+      }
+      if (e.key !== 'Tab') return
+      const items = [...el.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((n) => !n.closest('[hidden], [inert]'))
+      const active = document.activeElement
+      if (items.length === 0) {
+        e.preventDefault()
+        el.focus()
+      } else if (e.shiftKey && (active === items[0] || active === el || !el.contains(active))) {
+        e.preventDefault()
+        items[items.length - 1].focus()
+      } else if (!e.shiftKey && (active === items[items.length - 1] || !el.contains(active))) {
+        e.preventDefault()
+        items[0].focus()
+      }
+    }
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      modalStack.splice(modalStack.indexOf(token), 1)
+      if (returnTo?.isConnected) returnTo.focus()
+    }
   }, [])
-  return ref
+
+  const requestClose = () => {
+    if (!latest.current.busy) latest.current.onClose()
+  }
+  return { ref, requestClose }
 }
 
 interface PanelProps {
@@ -172,21 +290,24 @@ interface PanelProps {
   children: ReactNode
   footer?: ReactNode
   wide?: boolean
+  /** A save is running: Escape, the overlay and the close button do nothing until it ends */
+  busy?: boolean
 }
 
-export function Dialog({ title, sub, onClose, children, footer, wide }: PanelProps) {
-  useEscape(onClose)
-  const ref = useFocusOnOpen()
+export function Dialog({ title, sub, onClose, children, footer, wide, busy = false }: PanelProps) {
+  const t = useT()
+  const { ref, requestClose } = useModal(onClose, busy)
   const titleId = useId()
   return createPortal(
     <>
-      <div className="overlay" onClick={onClose} />
+      <div className="overlay" onClick={requestClose} />
       <div
         ref={ref}
         className={wide ? 'dialog wide' : 'dialog'}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        aria-busy={busy || undefined}
         tabIndex={-1}
       >
         <div className="dialog-head">
@@ -194,7 +315,7 @@ export function Dialog({ title, sub, onClose, children, footer, wide }: PanelPro
             <h2 id={titleId}>{title}</h2>
             {sub && <p>{sub}</p>}
           </div>
-          <Button variant="ghost" size="sm" iconOnly icon={X} onClick={onClose} aria-label="Close" />
+          <Button variant="ghost" size="sm" iconOnly icon={X} onClick={requestClose} disabled={busy} aria-label={t.common.close} />
         </div>
         <div className="dialog-body">{children}</div>
         {footer && <div className="dialog-foot">{footer}</div>}
@@ -204,20 +325,28 @@ export function Dialog({ title, sub, onClose, children, footer, wide }: PanelPro
   )
 }
 
-export function Drawer({ title, sub, onClose, children, footer }: PanelProps) {
-  useEscape(onClose)
-  const ref = useFocusOnOpen()
+export function Drawer({ title, sub, onClose, children, footer, busy = false }: PanelProps) {
+  const t = useT()
+  const { ref, requestClose } = useModal(onClose, busy)
   const titleId = useId()
   return createPortal(
     <>
-      <div className="overlay" onClick={onClose} />
-      <aside ref={ref} className="drawer" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
+      <div className="overlay" onClick={requestClose} />
+      <aside
+        ref={ref}
+        className="drawer"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        aria-busy={busy || undefined}
+        tabIndex={-1}
+      >
         <div className="dialog-head">
           <div>
             <h2 id={titleId}>{title}</h2>
             {sub && <p>{sub}</p>}
           </div>
-          <Button variant="ghost" size="sm" iconOnly icon={X} onClick={onClose} aria-label="Close" />
+          <Button variant="ghost" size="sm" iconOnly icon={X} onClick={requestClose} disabled={busy} aria-label={t.common.close} />
         </div>
         <div className="dialog-body">{children}</div>
         {footer && <div className="dialog-foot">{footer}</div>}
@@ -241,6 +370,7 @@ export function ConfirmDialog({
   onConfirm: () => Promise<unknown>
   onClose: () => void
 }) {
+  const t = useT()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const run = async () => {
@@ -258,10 +388,11 @@ export function ConfirmDialog({
     <Dialog
       title={title}
       onClose={onClose}
+      busy={busy}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Cancel
+            {t.common.cancel}
           </Button>
           <Button variant="primary" onClick={run} loading={busy} data-autofocus>
             {confirmLabel}
@@ -321,8 +452,4 @@ export function Logo() {
       <rect x="10.25" y="1" width="1.5" height="20" rx="0.75" fill="var(--accent)" />
     </svg>
   )
-}
-
-export function pluralize(n: number, one: string, many = `${one}s`) {
-  return `${n} ${n === 1 ? one : many}`
 }
