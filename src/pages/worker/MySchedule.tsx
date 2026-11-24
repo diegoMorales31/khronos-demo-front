@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { CalendarRange } from 'lucide-react'
+import { CalendarRange, ChevronRight } from 'lucide-react'
 import { api } from '../../api/endpoints'
 import type { DateRange, KEvent, Shift } from '../../api/types'
 import { useMe } from '../../auth/AuthContext'
 import { ClockCard } from '../../components/ClockCard'
+import { EventDetailsDrawer } from '../../components/EventDialogs'
 import { Empty, ErrorNote, Loading, PageHead, ShiftTimes } from '../../components/ui'
 import { useFmt, useT } from '../../lib/i18n'
 import { keys, useMyVenue } from '../../lib/queries'
@@ -34,6 +35,7 @@ export default function MySchedule() {
   const fmt = useFmt()
   const me = useMe()
   const [when, setWhen] = useState<'upcoming' | 'past'>('upcoming')
+  const [open, setOpen] = useState<{ event: KEvent; shift: Shift } | null>(null)
 
   const { worker, venue } = useMyVenue(me.id)
   const venueId = worker.data?.establishmentId
@@ -172,7 +174,13 @@ export default function MySchedule() {
                   </div>
                   <div className="agenda-items">
                     {list.map((s) => (
-                      <ShiftCard key={s.id} shift={s} zone={zoneName(s.zoneId)} events={myEvents.filter((e) => shiftCovers(s, e))} />
+                      <ShiftCard
+                        key={s.id}
+                        shift={s}
+                        zone={zoneName(s.zoneId)}
+                        events={myEvents.filter((e) => shiftCovers(s, e))}
+                        onOpen={(event) => setOpen({ event, shift: s })}
+                      />
                     ))}
                   </div>
                 </div>
@@ -181,11 +189,25 @@ export default function MySchedule() {
           )}
         </>
       )}
+
+      {open && (
+        <EventDetailsDrawer event={open.event} shift={open.shift} timeZone={timeZone} onClose={() => setOpen(null)} />
+      )}
     </div>
   )
 }
 
-function ShiftCard({ shift, zone, events }: { shift: Shift; zone: string; events: KEvent[] }) {
+function ShiftCard({
+  shift,
+  zone,
+  events,
+  onOpen,
+}: {
+  shift: Shift
+  zone: string
+  events: KEvent[]
+  onOpen: (event: KEvent) => void
+}) {
   const t = useT()
   return (
     <div className="card" style={{ padding: '12px 16px', display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -198,13 +220,19 @@ function ShiftCard({ shift, zone, events }: { shift: Shift; zone: string; events
           {minutesLabel(shiftMinutes(shift))}
         </span>
       </div>
+      {shift.notes && (
+        <p className="secondary" style={{ margin: 0, fontSize: 14, whiteSpace: 'pre-line' }}>
+          {shift.notes}
+        </p>
+      )}
       {events.length > 0 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4, paddingTop: 8, borderTop: '1px solid var(--line)' }}>
           <span className="muted" style={{ fontSize: 12 }}>
             {t.mySchedule.eventsDuring(events.length)}
           </span>
+          {/* Each one opens its details, which on a phone is the only place its notes fit */}
           {events.map((e) => (
-            <div key={e.id} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 12 }}>
+            <button key={e.id} type="button" className="event-line" onClick={() => onOpen(e)}>
               <span className="dot accent" style={{ transform: 'translateY(-2px)' }} />
               <span className="mono" style={{ fontSize: 13, color: 'var(--accent-ink)' }}>
                 {eventTime(e.dateTime)}
@@ -212,7 +240,8 @@ function ShiftCard({ shift, zone, events }: { shift: Shift; zone: string; events
               <span style={{ fontWeight: 500 }}>{e.title}</span>
               <span className="muted">{t.common.guests(e.peopleNumber)}</span>
               {e.description && <span className="muted hide-sm">· {e.description}</span>}
-            </div>
+              <ChevronRight size={16} aria-hidden="true" className="muted" style={{ marginLeft: 'auto', alignSelf: 'center' }} />
+            </button>
           ))}
         </div>
       )}

@@ -84,7 +84,7 @@ export default function PersonPage() {
               {member.isActive ? t.team.active : t.team.inactive}
             </span>
             <span className="mono">{member.user.username}</span>
-            <span>{member.user.email}</span>
+            {member.user.email && <span>{member.user.email}</span>}
             {member.user.phoneNumber && <span className="mono">{member.user.phoneNumber}</span>}
           </span>
         }

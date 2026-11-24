@@ -405,15 +405,15 @@ export function durationLabel(start: string, end: string): string {
 }
 
 /**
- * Mirrors the API rule: same zone, and the event's local time falls in [start, end) of the
- * shift. A shift that ends the next day covers the small hours too, so Friday 18:00–02:00
+ * Mirrors the API rule: same zone (any zone, for a global event, whose zoneId is null), and the
+ * event's local time falls in [start, end) of the shift. A shift that ends the next day covers the small hours too, so Friday 18:00–02:00
  * covers an event on Saturday at 01:00.
  */
 export function shiftCovers(
   shift: { zoneId: number; date: string; startTime: string; endTime: string },
-  event: { zoneId: number; dateTime: string },
+  event: { zoneId: number | null; dateTime: string },
 ): boolean {
-  if (shift.zoneId !== event.zoneId) return false
+  if (event.zoneId !== null && shift.zoneId !== event.zoneId) return false
   const day = eventDate(event.dateTime)
   const offset = day === shift.date ? 0 : day === addDays(shift.date, 1) ? DAY_MINUTES : null
   if (offset === null) return false

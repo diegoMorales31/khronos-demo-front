@@ -4,6 +4,31 @@ React app for the [Khronos API](../khronos-demo). Owners of small venues use it 
 
 The interface is in **Spanish (Spain) by default**, with English as an option.
 
+## Screenshots
+
+Taken with sample data (a made-up restaurant, Casa Lucía, and its staff), in Spanish.
+
+**Owner, on a computer**
+
+| | |
+|---|---|
+| ![Summary: sales, expenses, staff cost and margin for the week, with what needs doing](docs/screenshots/owner-summary.png) | ![Schedule: today's board by zone, with the shifts, an event pin and who is clocked in](docs/screenshots/owner-schedule.png) |
+| **Summary**: the week's sales, expenses, staff cost and margin, and what needs doing | **Schedule**: the day's board by zone, events pinned at their time, who is in now |
+| ![Events: upcoming events by day, with who is on each](docs/screenshots/owner-events.png) | ![Hours: planned against worked hours, punctuality and cost per person](docs/screenshots/owner-hours.png) |
+| **Events**: upcoming and past, and who is on each one | **Hours**: planned against worked hours, punctuality and staff cost per person |
+| ![Cash: the day's cash closing and the closings of the period](docs/screenshots/owner-cash.png) | ![Inventory: stock value, low stock and each product with its quick actions](docs/screenshots/owner-inventory.png) |
+| **Cash**: the day's closing and the period's closings | **Inventory**: stock, what is low, and quick stock in, waste, usage and adjustment |
+
+**Worker, on a phone**
+
+<p>
+  <img src="docs/screenshots/worker-schedule.png" alt="My schedule: clocked in since 18:05, the current shift with its notes and tonight's event" width="260">
+  <img src="docs/screenshots/worker-hours.png" alt="My hours: the week's planned and worked hours, today first" width="260">
+  <img src="docs/screenshots/worker-notifications.png" alt="Notifications: a new shift and event, a global event and a changed shift with its notes" width="260">
+</p>
+
+**My schedule** (clocking in and out, the shifts ahead with their notes and events), **My hours** (the day closest to today first) and **Avisos**, the notifications.
+
 ## Running locally
 
 1. Start the API (`khronos-demo`) on `http://localhost:8080`. This version of the app needs an API that includes the endpoints listed in [API endpoints this app needs](#api-endpoints-this-app-needs).
@@ -16,7 +41,7 @@ The interface is in **Spanish (Spain) by default**, with English as an option.
 
 3. Open http://localhost:5173 and sign in with an API user.
 
-The API has no CORS config, so in development Vite proxies every `/api` call to the backend. Point the proxy elsewhere with `KHRONOS_API_URL=http://host:port npm run dev`. For a production build served from another origin, set `VITE_API_URL` at build time and enable CORS on the API, exposing the `Retry-After` and `Content-Disposition` headers. Both variables are documented in `.env.example`; copy it to `.env.local` to set them.
+In development Vite proxies every `/api` call to the backend, so no CORS is needed. Point the proxy elsewhere with `KHRONOS_API_URL=http://host:port npm run dev`. For a production build served from another origin, set `VITE_API_URL` at build time and enable CORS on the API, exposing the `Retry-After` and `Content-Disposition` headers. Both variables are documented in `.env.example`; copy it to `.env.local` to set them.
 
 | Script | What it does |
 |---|---|
@@ -26,17 +51,29 @@ The API has no CORS config, so in development Vite proxies every `/api` call to 
 | `npm run lint` | ESLint, with no warnings allowed |
 | `npm test` | Unit and component tests (Vitest, jsdom, Testing Library) |
 | `npm run generate-pwa-assets` | Regenerates the install icons in `public/` from `favicon.svg` (only needed when the mark changes) |
+| `npm run deploy` | Builds and deploys to Cloudflare (see [Deploying](#deploying)) |
 
 `.github/workflows/ci.yml` runs `npm ci`, lint, typecheck, test and build on pushes to `main` and `dev` and on pull requests.
 
 **Lint and TypeScript 7.** typescript-eslint does not support TypeScript 7 yet, so ESLint parses TS/TSX with Babel's TypeScript syntax plugin. It runs the core recommended rules and the React hooks rules; types, unused variables and undefined names are left to `tsc`. When typescript-eslint supports TypeScript 7, swap the parser in `eslint.config.js`.
 
+## Deploying
+
+The app runs on Cloudflare Workers as static assets, Worker `khronos-demo-front`: https://khronos-demo-front.dmorgal31.workers.dev. `cloudflare.config.ts` turns on the SPA fallback (`notFoundHandling: "single-page-application"`), so reloading any route serves `index.html` instead of a 404. The API is on Fly.io (see the [API's README](../khronos-demo/README.md#deploying-to-flyio)).
+
+```bash
+cf auth login                                                   # once
+VITE_API_URL=https://unfurling-moonrise-5750.fly.dev npm run deploy
+```
+
+`VITE_API_URL` is read when the app is built, not when it runs: deploying without it builds an app that calls `/api` on its own origin, where nothing answers. `cf deploy` runs `vite build`, not the `build` script, so run `npm run typecheck` first. It writes its build to `.cloudflare/`, which Git and ESLint ignore. The API lets this origin in through `CORS_ALLOWED_ORIGINS`; a new domain for the app needs adding there too.
+
 ## What each role sees
 
 | Role | Screens |
 |---|---|
-| Owner | **Summary** (`/`, the owner's home): for a period (this week, last week, this month, last month or a range), sales, expenses, staff cost, estimated margin and staff cost over sales, each against the period before; a chart of sales and total cost by day; expenses by category; what needs doing (days with activity and no cash closing, drafts, the cash difference of the closed days and, apart and provisional, that of the drafts, products low on stock) and who is clocked in now; CSV export. **Cash** (`/cash`, `?date=YYYY-MM-DD` for a day): the day's cash closing, made for the phone, with the figures worked out as amounts are typed, save as draft, close, reopen with a reason and the history; below, the closings of a period with the days that had activity and no closing; CSV export. **Expenses** (`/expenses`): by period and category with the filter's total, added and edited in a dialog, deleted after confirming; one created by receiving an order links to it and is deleted, never edited; CSV export; cards on phones. **Inventory** (`/inventory`, with tabs for Stock, Movements, Orders and Suppliers): see [Inventory](#inventory). **Schedule** (`/schedule`): a **Now** card with who is clocked in, since when, and quick actions to clock someone in or out; a day board per zone with the week strip, add shifts in batches, copy last week, and an event panel to assign people. **Hours** (`/hours`): planned against worked hours, punctuality and staff cost per person for a period, with CSV exports. **Events**: upcoming and past events with who is on them. **Team**: add people (creates the login and links it to the venue in one step), edit, reset a password, deactivate; each name opens the person's page. **Person** (`/team/:workerId`): details, hourly rate and its history, day by day for a period, and every time entry with add, correct, void and history. **Venue and zones**, including the venue's time zone. |
-| Worker | **My schedule** (`/`): a **Clock in** card first (out, or in since HH:MM with the time ticking, today's shift, one big button), then upcoming shifts by day, with the events they are on during each shift. **My hours** (`/hours`): their entries by period, planned against worked, the status of each day, each entry's corrections, and their own record as CSV. |
+| Owner | **Summary** (`/`, the owner's home): for a period (this week, last week, this month, last month or a range), sales, expenses, staff cost, estimated margin and staff cost over sales, each against the period before; a chart of sales and total cost by day; expenses by category; what needs doing (days with activity and no cash closing, drafts, the cash difference of the closed days and, apart and provisional, that of the drafts, products low on stock) and who is clocked in now; CSV export. **Cash** (`/cash`, `?date=YYYY-MM-DD` for a day): the day's cash closing, made for the phone, with the figures worked out as amounts are typed, save as draft, close, reopen with a reason and the history; below, the closings of a period with the days that had activity and no closing; CSV export. **Expenses** (`/expenses`): by period and category with the filter's total, added and edited in a dialog, deleted after confirming; one created by receiving an order links to it and is deleted, never edited; CSV export; cards on phones. **Inventory** (`/inventory`, with tabs for Stock, Movements, Orders and Suppliers): see [Inventory](#inventory). **Schedule** (`/schedule`): a **Now** card with who is clocked in, since when, and quick actions to clock someone in or out; a day board per zone with the week strip, add shifts in batches, copy last week, and an event panel to assign people. **Hours** (`/hours`): planned against worked hours, punctuality and staff cost per person for a period, with CSV exports. **Events**: upcoming and past events with who is on them; a global event reads *All zones* where others name their zone. **Team**: add people (creates the login and links it to the venue in one step), edit, reset a password, deactivate; each name opens the person's page. **Person** (`/team/:workerId`): details, hourly rate and its history (each rate can be edited, and removed while the person has another: the rate before it then covers its days, and the costs follow at once), day by day for a period, and every time entry with add, correct, void and history. **Venue and zones**, including the venue's time zone. |
+| Worker | **My schedule** (`/`): a **Clock in** card first (out, or in since HH:MM with the time ticking, today's shift, one big button), then upcoming shifts by day, with the events they are on during each shift. Tapping an event opens its details, read-only: day, time, zone, guests, the full notes, their shift and how many people are on it ("You and 2 other people"; counted rather than named, since the API only gives a worker the others' ids). There is nothing to edit, delete or reassign, and the API turns a worker's changes away anyway (**403**). **My hours** (`/hours`): their entries by period, the day closest to today first (today, then yesterday and tomorrow, and so on, so upcoming days of the period don't push today down), planned against worked, the status of each day, each entry's corrections, and their own record as CSV. |
 | Platform admin | **Owners and venues**: create owner accounts with their plan and their venues (with the venue's time zone), change an owner's plan, reset an owner's password. |
 
 Workers never see hourly rates or costs, theirs included, and the app never asks the API for them with a worker's session. Summary, Cash, Expenses and Inventory are for owners only: a worker gets neither the menu entries nor the routes (an address like `/cash` or `/inventory/count` takes them to their schedule) and the app never calls those endpoints with their session.
@@ -67,6 +104,8 @@ return <PageHead title={t.schedule.title} sub={`${fmt.long(date)} · ${t.common.
 
 ## How it maps to the API rules
 
+- **Shift notes.** The Add shifts and Edit shift dialogs have an optional **Notes** box (up to 500 characters) for what the owner wants the people on the shift to know; every shift of the batch gets the same notes, and Copy last week copies them. They are sent as `notes` (`null` when empty) and show under the shift's times on My schedule. Changing them, even alone, notifies the worker: the *shift changed* notice ends with the new notes, or says they were removed.
+- **Global events.** An event can take place in every zone of the venue instead of one. The New events and Edit event dialogs have a **Where** switch, *In one zone* or *All zones*; with *All zones* the zone column goes away and the batch is sent to `POST /api/events/establishment/{id}` (an edit to `PUT /api/events/{id}/global`; switching back to one zone sends `PUT /api/events/{id}` with the zone). One dialog's events are all one kind, so the batch is still one request, saved all or nothing. A global event comes with `global: true` and no zone: the board pins it in every zone's lane, Venue and zones counts it in every zone, and a shift in **any** zone covers it (`shiftCovers` in `src/lib/time.ts`, like the API). Its notices leave the zone out.
 - **Coverage line.** On the board, each event draws a line at its start time across its zone. The shift bars it crosses belong to the people who can be assigned. This matches the API rule: a shift in the same zone whose real interval `[date + start, end)` holds the event's time. The event panel lists those people first. For anyone not on shift, it offers "Add a shift" with the event's zone, date and time already filled in, ending four hours later (the next day if that passes midnight).
 - **Shifts that end the next day.** A shift's `date` is its service day, the day it starts. An end at or before the start is on the next day: 18:00–02:00 is 8 hours. The dialogs say so ("Ends the next day at 02:00. Lasts 8h.") and refuse the same time twice and more than 16 hours, like the API. The board draws a night shift whole on an axis that runs past 24:00, with "+1" on the hours of the next day and a dashed midnight line; the night shifts of the day before are carried into the small hours, so an event at 01:00 shows who covers it. Hours use `durationMinutes` from the API. My schedule keeps a shift under Upcoming until it ends on the venue's clock, so a night shift still running at 01:00 is the current shift, with its events, not a past one; Venue and zones counts it as ahead too.
 - **Time zone.** Shifts and events are local times with no zone. Time entries are UTC instants and are always shown, and typed, on the venue's clock (`timeZone`, `Europe/Madrid` by default), whatever the device's zone. "Today", and so what is past or upcoming, is the venue's date on every screen, which near midnight can differ from the device's; My schedule uses the device's date only until the venue has loaded, and waits for it before showing the days. The conversion, including the nights the clocks change, lives in `src/lib/time.ts`.
@@ -78,8 +117,8 @@ return <PageHead title={t.schedule.title} sub={`${fmt.long(date)} · ${t.common.
 - **Rates** are never edited: a new one is added from a date. One from a date before the venue's today changes the cost of the days worked since then, so the Person page asks first.
 - **Costs** are each day's minutes times the rate in force that day. When some minutes fall on a day with no rate, the API gives `null` instead of a sum that falls short, and the app shows "—" with "No rate for part of the period". Totals add up the known costs, and a notice says how many people are left out.
 - **Venues with time entries are kept.** Deleting one answers 409 so the time record is not lost; the admin page says so and suggests deactivating the team instead.
-- **Staff picked when the events are created.** The New events dialog has an "Assign to" picker. For each active person it shows how many of the events in the form their shifts cover ("All 3", "2 of 3"), using the owner's shifts for the dates in the form plus the day before; someone whose shifts cover none can't be picked. After the events are saved, everyone picked goes on the events they cover in **one** `POST /api/worker-events`, so the API sends each of them a single email listing all their events. That second request can fail after the events exist: the dialog then says the events were saved, shows the reason, and only offers to close, so the events are never saved twice; people can be assigned from each event's panel.
-- **Events picked when the shifts are added.** The Add shifts dialog lists the upcoming events in the chosen zone that the new shift would cover on the days picked (a night shift reaches into the next day). Events picked there are sent with the shifts in **one** `POST /api/worker-shifts/with-events`, so the shifts and the assignments are saved together or not at all, and each person gets a single email with both. People already on an event are left out of it. "Add a shift" from an event's panel opens the dialog with that event already picked. Without events picked, the dialog sends `POST /api/worker-shifts` as before.
+- **Staff picked when the events are created.** The New events dialog has an "Assign to" picker. For each active person it shows how many of the events in the form their shifts cover ("All 3", "2 of 3"), using the owner's shifts for the dates in the form plus the day before; someone whose shifts cover none can't be picked. After the events are saved, everyone picked goes on the events they cover in **one** `POST /api/worker-events`, so the API sends each of them a single notification listing all their events. That second request can fail after the events exist: the dialog then says the events were saved, shows the reason, and only offers to close, so the events are never saved twice; people can be assigned from each event's panel.
+- **Events picked when the shifts are added.** The Add shifts dialog lists the upcoming events in the chosen zone that the new shift would cover on the days picked (a night shift reaches into the next day). Events picked there are sent with the shifts in **one** `POST /api/worker-shifts/with-events`, so the shifts and the assignments are saved together or not at all, and each person gets a single notification with both. People already on an event are left out of it. "Add a shift" from an event's panel opens the dialog with that event already picked. Without events picked, the dialog sends `POST /api/worker-shifts` as before.
 - **Batches are all or nothing.** Shifts, events and assignments are sent as one list. When the API answers `Shift [2]: ...`, the app highlights that row and shows the message; an `Assignment [0]: ...` from the shifts dialog is shown without highlighting a shift. When "Assign all" fails, the panel names the person it stopped at and offers to assign the rest.
 - **Automatic unassignment.** After a shift or event is changed, the app refetches assignments, because the API may have removed people whose shift no longer covers the event.
 - **Inactive people** can't get new shifts or sign in, so they are left out of the pickers.
@@ -126,6 +165,17 @@ Drinks and supplies, for the owner. Every screen has its own address under `/inv
 - **Receiving** starts from the ordered quantities; each cost starts as the line's or, without one, the product's, which is also the one the API uses when the field is left empty (it shows as the placeholder). Each line received above 0 comes in at that cost, which becomes the product's, and the line keeps it, so the line totals, the total and the expense agree; a line is left out of the total only when its product has no cost either. 0 is for what did not arrive: that line is marked "not arrived", its cost is disabled and sent as `null`. With every line at 0 there is nothing to receive (the API answers 409 `PURCHASE_ORDER_NOTHING_RECEIVED`): the screen says so before sending and offers to cancel the order. "Create the matching expense" (on by default, with bank transfer) records a "Stock and drinks" expense of the total received, dated the day it is received; it needs a total above 0. A cash expense on a day whose till is closed is refused by the API and nothing is received: the screen explains it and links to that day's till, as Expenses does. Once received, the page opens the order the API answered with, and the order links to that day's expenses.
 - **The expense of a received order** is that order's record of what was paid: Expenses says which order it came from, with a link, and it cannot be edited (409 `EXPENSE_FROM_PURCHASE_ORDER`), only deleted and entered again by hand; the order stays received with its stock.
 
+## On a phone
+
+Every screen fits from 360px wide (small Android phones) up, without scrolling sideways or zooming:
+
+- **16px between the content and the edges of the screen** on phones.
+- **Fields have 16px text** on phones and touch screens. Safari on iPhone zooms the page in when a field with smaller text is tapped, and leaves it zoomed; the times, dates, amounts and quantities the desktop shows at 13–15px included.
+- **Buttons, switches and chips are 36–40px tall** on phones and touch screens, so a finger hits the one it means.
+- **The schedule board** keeps a 128px names column on phones, with the add-shift button inside it; the hours scroll sideways within the board.
+
+`src/styles/phone.test.tsx` checks these on the real stylesheet as a 390px phone applies it. jsdom does no layout, so it reads the styles rather than measuring; looking at the screens at 360, 375, 390 and 430px in a browser's device mode, or on a phone, is still the way to see the whole page.
+
 ## Installing the app (PWA)
 
 The app can be installed on a phone or computer and opens in its own window, like a native app. Installing is done from the browser: **Install app** in Chrome or Edge on Android and desktop, **Share → Add to Home Screen** in Safari on iPhone.
@@ -138,7 +188,7 @@ The app can be installed on a phone or computer and opens in its own window, lik
 
 ## In-app notifications
 
-Workers have an **Avisos** page (`/notifications`) with every change to their shifts and events from the last 90 days, newest first: new shifts and events, changes (before and now), cancellations and being taken off an event, with the reason.
+Workers have an **Avisos** page (`/notifications`) with every change to their shifts and events from the last 90 days, newest first: new shifts and events, changes (before and now), cancellations, being taken off an event, with the reason, and the venue's global events, which everyone gets whether or not they are on them (`EVENT_ANNOUNCED`).
 
 - The menu entry, and a bell on the phone's top bar, show how many are unread. The count is asked every minute and whenever the app comes back to the front; a push that arrives while the app is open refreshes it at once.
 - Unread notices are bolder, with a dot. Tapping one marks it read and opens the schedule; **Marcar todo como leído** marks them all. Older ones load with **Ver avisos anteriores**.
@@ -146,11 +196,12 @@ Workers have an **Avisos** page (`/notifications`) with every change to their sh
 
 ## Push notifications
 
-Workers can get their schedule notifications (new shifts and events, changes, cancellations) on their phone or computer, even with the app closed. The API sends them next to the emails; see "Push notifications" in the API's README for what is sent and when.
+Workers can get their schedule notifications (new shifts and events, changes, cancellations) on their phone or computer, even with the app closed. The API sends a push for each notice in their list; nothing is emailed. See "Push notifications" in the API's README for what is sent and when.
 
 - **Turning them on.** Account → **Notificaciones** → **Activar notificaciones**, on each device. Only workers see the card. The browser asks for permission after that tap, never on page load (browsers ignore or block a request that doesn't come from one). The card says why when they can't be turned on: the browser can't, the person blocked them for the site (only the browser's settings can undo that), or the server has no push keys.
 - **iPhone and iPad** only allow push in the app added to the Home Screen (iOS 16.4 or later). In Safari the card asks to add it first.
 - **What a tap does.** The service worker (`src/sw.ts`) shows the notification; a tap opens the list of notifications, bringing an open window forward and moving it there with the router, so nothing typed is lost, or opening the app there.
+- **The count on the app's icon** (`src/lib/badge.ts`, Badging API). Each push carries the worker's unread count, and the service worker puts it on the icon even with the app closed; the open app keeps it equal to the menu's count, so reading notices brings it down, and signing out clears it. Only installed apps get it: iPhone and iPad from the Home Screen (iOS 16.4+, notifications allowed) and Chrome or Edge on Windows and macOS. Android browsers can't set a number; most launchers show their own dot while a notification waits.
 - **Keeping the device on the list** (`src/lib/push.ts`). The API forgets every device on a password change and drops the ones the push service says are gone, so on each sign-in the app registers this device again, but only for the person who turned notifications on here (kept in `localStorage`, `khronos.push.user`). Someone else signing in on the same device doesn't inherit them.
 - **Signing out** with the menu button takes the device off the list and drops the browser's subscription, so whoever uses it next doesn't get this person's notifications. A session that simply expires keeps them: receiving a push doesn't need a session.
 - Like the service worker, push only works in a production build (`npm run build && npm run preview`, or deployed on HTTPS); with `npm run dev` the card says the browser can't receive them.
@@ -193,7 +244,7 @@ On top of the original API, this version uses:
 
 | Endpoint | Used for |
 |---|---|
-| `POST /api/workers/with-user` `{ establishmentId, user: { username, password, firstName, lastName, phoneNumber, email } }` → `{ user, worker }` | Adding a person on Team in one transaction |
+| `POST /api/workers/with-user` `{ establishmentId, user: { username, password, firstName, lastName, phoneNumber, email } }` → `{ user, worker }` | Adding a person on Team in one transaction. `email` and `phoneNumber` are optional (sent as `null` when left empty), here, on the admin's new owner and on every profile edit |
 | `PUT /api/workers/{userId}/active` `{ active }` → `WorkerResponse` | Deactivate and reactivate |
 | `PUT /api/users/{id}/password/reset` `{ newPassword }` → 204 | Reset password on Team and on the admin page |
 | `UserResponse.plan` (`BASIC`, `PLUS`, `ULTRA`; `null` unless an owner) | Which menu entries and routes the owner gets |
@@ -202,7 +253,8 @@ On top of the original API, this version uses:
 | `409 WORKER_LIMIT_REACHED`, `403 PLAN_FEATURE_UNAVAILABLE` | Worded in the app's language (`planErrors`) |
 | `GET /api/users/establishment/{establishmentId}` → `UserResponse[]` | Names of the venue's staff, in one request |
 | `GET /api/worker-events/establishment/{establishmentId}?from&to` → `WorkerEventResponse[]` | Assignments for the Schedule and Events pages, in one request |
-| `POST /api/worker-shifts/with-events` `{ shifts, assignments }` → `{ shifts, assignments }` | Adding shifts and putting the people on the events they cover, in one transaction and one email per person |
+| `POST /api/events/establishment/{establishmentId}` `[{ title, dateTime, peopleNumber, description }]`, `PUT /api/events/{id}/global`; `EventResponse.global`, with a null `zoneId` and `zoneName` | Global events, in every zone of the venue |
+| `POST /api/worker-shifts/with-events` `{ shifts, assignments }` → `{ shifts, assignments }` | Adding shifts and putting the people on the events they cover, in one transaction and one notification per person |
 | `?from=YYYY-MM-DD&to=YYYY-MM-DD` (optional, inclusive) on `GET /api/worker-shifts/owner/{id}`, `/worker/{id}`, `/zone/{id}`, `GET /api/events/establishment/{id}` and `/zone/{id}` | Fetching only the dates on screen |
 
 `EstablishmentResponse.ownerEmail` and `ownerPhone` can be `null` for workers.
@@ -227,7 +279,7 @@ The screens for hours and clocking in follow the delivery 2 API contract. Instan
 | `GET /api/time-entries/{id}/history` → `TimeEntryChangeResponse[]` | Owner, or the worker on their own | History dialog |
 | `GET /api/time-entries/worker/{workerId}?from&to&includeVoided=true` | Owner | Entries on the Person page |
 | `GET /api/time-entries/establishment/{id}/open` | Owner | Now card |
-| `GET /api/workers/{workerId}/rates`, `POST` `{ hourlyRate, effectiveFrom }` (409 on a repeated date), `DELETE /{rateId}` | Owner | Hourly rate on the Person page |
+| `GET /api/workers/{workerId}/rates`, `POST` `{ hourlyRate, effectiveFrom }` (409 on a repeated date), `PUT /{rateId}` (same body and 409), `DELETE /{rateId}` (409 for the only rate) | Owner | Hourly rate on the Person page |
 | `GET /api/reports/establishment/{id}/hours?from&to`; voided entries never count, a cost is `null` when a rate is missing for part of it | Owner | Hours page |
 | `GET /api/reports/worker/{workerId}/days?from&to` | Owner, or the worker on their own (costs `null`) | Person page, My hours |
 | `GET /api/reports/establishment/{id}/hours.csv?from&to` and `/time-entries.csv?from&to` | Owner | "Export hours (CSV)" and "Export time record (CSV)" on Hours |

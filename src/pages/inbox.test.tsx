@@ -61,6 +61,35 @@ describe('the in-app notifications', () => {
     expect(screen.getAllByLabelText('Sin leer')).toHaveLength(2)
   })
 
+  it('says the new notes of a shift when only they changed', async () => {
+    const notesOnly: Notice = {
+      id: 11,
+      type: 'SHIFT_CHANGED',
+      data: { before: { ...shift, notes: null }, after: { ...shift, notes: 'Abrir la terraza' } },
+      createdAt: '2030-05-02T10:00:00Z',
+      readAt: null,
+    }
+    workerApi((call) =>
+      call.path === '/notifications' ? json(200, { items: [notesOnly], unreadCount: 1, hasMore: false }) : undefined,
+    )
+    renderApp('/notifications')
+
+    expect(await screen.findByText('Notas: Abrir la terraza')).toBeTruthy()
+    expect(screen.getByText('Ahora: vie, 10 may · 18:00–02:00 (+1) · Barra')).toBeTruthy()
+  })
+
+  it('words a global event told to everyone, without a zone', async () => {
+    const meeting = { title: 'Reunión de equipo', dateTime: '2030-05-10T09:00', zone: null }
+    const announced: Notice = { id: 10, type: 'EVENT_ANNOUNCED', data: { events: [meeting] }, createdAt: '2030-05-02T10:00:00Z', readAt: null }
+    workerApi((call) =>
+      call.path === '/notifications' ? json(200, { items: [announced], unreadCount: 1, hasMore: false }) : undefined,
+    )
+    renderApp('/notifications')
+
+    expect(await screen.findByText('Nuevo evento para todos: Reunión de equipo')).toBeTruthy()
+    expect(screen.getByText('vie, 10 may 09:00 · Reunión de equipo')).toBeTruthy()
+  })
+
   it('marks a notice read when it is opened, and goes to the schedule', async () => {
     const calls = workerApi()
     renderApp('/notifications')
@@ -84,6 +113,30 @@ describe('the in-app notifications', () => {
     renderApp('/notifications')
     fireEvent.click(await screen.findByRole('button', { name: 'Marcar todo como leído' }))
     await vi.waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.path === '/notifications/read-all')).toBe(true))
+  })
+
+  it('shows the unread count on the app icon, and clears it once everything is read', async () => {
+    const setAppBadge = vi.fn(async () => {})
+    const clearAppBadge = vi.fn(async () => {})
+    Object.assign(navigator, { setAppBadge, clearAppBadge })
+    let unread = 2
+    workerApi((call) => {
+      if (call.path === '/notifications/unread-count') return json(200, { count: unread })
+      if (call.method === 'POST' && call.path === '/notifications/read-all') {
+        unread = 0
+        return noContent()
+      }
+    })
+    try {
+      renderApp('/notifications')
+      await vi.waitFor(() => expect(setAppBadge).toHaveBeenCalledWith(2))
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Marcar todo como leído' }))
+      await vi.waitFor(() => expect(clearAppBadge).toHaveBeenCalled())
+    } finally {
+      delete (navigator as { setAppBadge?: unknown }).setAppBadge
+      delete (navigator as { clearAppBadge?: unknown }).clearAppBadge
+    }
   })
 
   it('loads older notices on demand', async () => {

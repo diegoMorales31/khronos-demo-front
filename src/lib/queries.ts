@@ -34,6 +34,7 @@ export const keys = {
   events: (venueId: number, range: DateRange) => ['events', venueId, ...rangeKey(range)] as const,
   assignments: (venueId: number, range: DateRange) => ['assignments', 'venue', venueId, ...rangeKey(range)] as const,
   workerAssignments: (workerId: number) => ['assignments', 'worker', workerId] as const,
+  eventAssignments: (eventId: number) => ['assignments', 'event', eventId] as const,
   myOpenEntry: () => ['time-entries', 'me', 'open'] as const,
   openEntries: (venueId: number) => ['time-entries', 'open', venueId] as const,
   workerEntries: (workerId: number, query: TimeEntryQuery) =>
@@ -96,7 +97,7 @@ export function joinStaff(workers: Worker[], users: User[], missingName: (userId
     .map((w) => {
       const user = userById.get(w.userId)
       if (user) return { ...w, user, name: displayName(user), initials: initials(user) }
-      const blank: User = { id: w.userId, username: '', firstName: '', lastName: '', phoneNumber: null, email: '', role: 'WORKER' }
+      const blank: User = { id: w.userId, username: '', firstName: '', lastName: '', phoneNumber: null, email: null, role: 'WORKER' }
       return { ...w, user: blank, name: missingName(w.userId), initials: '?' }
     })
     .sort((a, b) => Number(b.isActive) - Number(a.isActive) || a.name.localeCompare(b.name))

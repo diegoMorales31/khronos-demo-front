@@ -55,7 +55,7 @@ function shift(id: number, date: string, startTime: string, endTime: string, wor
   const [sh, sm] = startTime.split(':').map(Number)
   const [eh, em] = endTime.split(':').map(Number)
   const duration = eh * 60 + em - (sh * 60 + sm) + (overnight ? 24 * 60 : 0)
-  return { id, workerId, zoneId: 7, date, startTime, endTime, endsNextDay: overnight, durationMinutes: duration }
+  return { id, workerId, zoneId: 7, date, startTime, endTime, endsNextDay: overnight, durationMinutes: duration, notes: null }
 }
 
 describe('a shift that ends the next day', () => {
@@ -86,7 +86,16 @@ describe('a shift that ends the next day', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Añadir turno' }))
     await waitFor(() => expect(posted).toHaveLength(1))
-    expect(posted[0]).toEqual([{ workerId: 1, zoneId: 7, date: tomorrow, startTime: '18:00', endTime: '02:00' }])
+    expect(posted[0]).toEqual([{ workerId: 1, zoneId: 7, date: tomorrow, startTime: '18:00', endTime: '02:00', notes: null }])
+  })
+
+  it('sends the notes typed for the shift, trimmed', async () => {
+    const posted = renderBatch('18:00', '23:00')
+    fireEvent.change(screen.getByLabelText('Notas'), { target: { value: '  Abrir la terraza  ' } })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Añadir turno' }))
+    await waitFor(() => expect(posted).toHaveLength(1))
+    expect(posted[0]).toEqual([{ workerId: 1, zoneId: 7, date: tomorrow, startTime: '18:00', endTime: '23:00', notes: 'Abrir la terraza' }])
   })
 
   it('refuses a zero-length shift', () => {
@@ -114,7 +123,7 @@ describe('a shift that ends the next day', () => {
     expect(screen.getByText('Termina al día siguiente, a las 01:30. Dura 13h 30m.')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
     await waitFor(() => expect(posted).toHaveLength(1))
-    expect(posted[0]).toEqual({ workerId: 1, zoneId: 7, date: tomorrow, startTime: '12:00', endTime: '01:30' })
+    expect(posted[0]).toEqual({ workerId: 1, zoneId: 7, date: tomorrow, startTime: '12:00', endTime: '01:30', notes: null })
   })
 })
 
@@ -137,8 +146,8 @@ describe('Copy last week', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Copiar 2 turnos' }))
     await waitFor(() => expect(posted).toHaveLength(1))
     expect(posted[0]).toEqual([
-      { workerId: 1, zoneId: 7, date: addDays(nextMonday, 4), startTime: '20:00', endTime: '03:00' },
-      { workerId: 1, zoneId: 7, date: addDays(nextMonday, 5), startTime: '12:00', endTime: '16:00' },
+      { workerId: 1, zoneId: 7, date: addDays(nextMonday, 4), startTime: '20:00', endTime: '03:00', notes: null },
+      { workerId: 1, zoneId: 7, date: addDays(nextMonday, 5), startTime: '12:00', endTime: '16:00', notes: null },
     ])
   })
 })
@@ -153,6 +162,7 @@ describe('Board past midnight', () => {
     dateTime: `${saturday}T01:00:00`,
     zoneId: 7,
     zoneName: 'Sala',
+    global: false,
     peopleNumber: 40,
     establishmentId: 1,
     description: null,

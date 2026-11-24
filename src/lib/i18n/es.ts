@@ -6,6 +6,8 @@ import { count } from './count'
 
 export const es = {
   common: {
+    /** Where a global event takes place: every zone of the venue */
+    allZones: 'Todas las zonas',
     cancel: 'Cancelar',
     save: 'Guardar',
     close: 'Cerrar',
@@ -98,7 +100,6 @@ export const es = {
       WorkerShift: 'el turno',
       WorkerEvent: 'la asignación',
       WorkerRate: 'la tarifa',
-      EmailLog: 'el correo',
       Notification: 'el aviso',
       other: 'lo que buscabas',
     },
@@ -296,7 +297,10 @@ export const es = {
     tooLong: 'Un turno puede durar 16 horas como máximo',
     preview: 'Vista previa',
     events: 'Asignar también a eventos',
-    eventsHint: 'Solo los que cubre el turno. Cada persona recibe un solo email con sus turnos y eventos.',
+    eventsHint: 'Solo los que cubre el turno. Cada persona recibe un solo aviso con sus turnos y eventos.',
+    notes: 'Notas',
+    notesHint: 'Opcional, hasta 500 caracteres. Las personas del turno las ven en su horario.',
+    notesPlaceholder: 'Abrir la terraza y montar la barra',
     noEvents: 'No hay eventos en esa zona durante el turno',
     loadingEvents: 'Buscando eventos…',
     addedWithEvents: (shifts: number, assignments: number) =>
@@ -311,7 +315,7 @@ export const es = {
     removeConfirm: 'Quitar turno',
     removed: 'Turno quitado',
     removeBody: (name: string | null) =>
-      `${name ?? 'Esta persona'} recibirá un email y dejará de estar en los eventos que cubría este turno.`,
+      `${name ?? 'Esta persona'} recibirá un aviso y dejará de estar en los eventos que cubría este turno.`,
     person: 'Persona',
     date: 'Fecha',
   },
@@ -352,6 +356,7 @@ export const es = {
     /** A batch failed on one person: their name, then the API's reason */
     failedFor: (name: string, message: string) => `${name}: ${message}`,
     nobodyElse: (zone: string, time: string) => `Nadie más tiene turno en ${zone} a las ${time}`,
+    nobodyElseAnyZone: (time: string) => `Nadie más tiene turno a las ${time}`,
     assign: 'Asignar',
     notOnShift: 'Sin turno',
     addShift: 'Darle un turno',
@@ -359,7 +364,7 @@ export const es = {
   eventForm: {
     editTitle: 'Editar evento',
     newTitle: 'Nuevos eventos',
-    editSub: 'Avisamos por email a quien esté asignado. Si su turno ya no cubre la nueva hora, se le quita del evento.',
+    editSub: 'Avisamos a quien esté asignado. Si su turno ya no cubre la nueva hora, se le quita del evento.',
     newSub: 'Añade uno o varios. Se guardan juntos: si uno tiene un problema, no se guarda ninguno.',
     updated: 'Evento actualizado',
     added: (n: number) => (n === 1 ? '1 evento añadido' : `${n} eventos añadidos`),
@@ -372,13 +377,16 @@ export const es = {
     starts: 'Empieza',
     startsHint: 'El personal necesita un turno que esté en marcha a esta hora',
     zone: 'Zona',
+    where: 'Dónde',
+    inOneZone: 'En una zona',
+    allZonesHint: 'Se celebra en todas las zonas, así que lo cubre un turno en cualquiera de ellas.',
     guests: 'Comensales',
     notes: 'Notas',
     notesHint: 'Opcional, hasta 500 caracteres',
     notesPlaceholder: 'Menú cerrado, 2 mesas vegetarianas',
     removeRow: 'Quitar fila',
     assignTo: 'Asignar a',
-    assignHint: 'Opcional. Cada persona queda en los eventos que cubre su turno y recibe un solo email con todos.',
+    assignHint: 'Opcional. Cada persona queda en los eventos que cubre su turno y recibe un solo aviso con todos.',
     checkingShifts: 'Comprobando turnos…',
     nobodyActive: 'No hay personal activo en este local',
     /** On a person's chip: how many of the form's events their shifts cover */
@@ -407,7 +415,7 @@ export const es = {
       `${count(active, 'activo', 'activos')}${inactive ? `, ${count(inactive, 'inactivo', 'inactivos')}` : ''}`,
     addPerson: 'Añadir persona',
     emptyTitle: 'Todavía no hay nadie en el equipo',
-    emptyBody: 'Cada persona tiene su propio acceso para ver sus turnos y recibe un email cada vez que cambia su horario.',
+    emptyBody: 'Cada persona tiene su propio acceso para ver sus turnos y recibe un aviso cada vez que cambia su horario.',
     name: 'Nombre',
     contact: 'Contacto',
     status: 'Estado',
@@ -428,7 +436,6 @@ export const es = {
     addSub: 'Entrará con este usuario y esta contraseña. Dáselos en persona: Khronos no envía contraseñas.',
     addSubmit: 'Añadir al equipo',
     added: (firstName: string) => `${firstName} ya está en el equipo`,
-    emailHint: 'Aquí le llegan los cambios de horario',
     editTitle: (name: string) => `Editar a ${name}`,
     saved: 'Guardado',
     /** The plan's limit counts the active people of every venue of the owner */
@@ -470,7 +477,7 @@ export const es = {
     deleteConfirm: 'Eliminar zona',
     deleted: (name: string) => `Zona «${name}» eliminada`,
     deleteBodyAhead: (shifts: number, events: number) =>
-      `También se eliminan todos sus turnos y eventos, incluidos ${count(shifts, 'turno próximo', 'turnos próximos')} y ${count(events, 'evento próximo', 'eventos próximos')}. Se avisa por email a quien esté en esos eventos. No se puede deshacer.`,
+      `También se eliminan todos sus turnos y eventos, incluidos ${count(shifts, 'turno próximo', 'turnos próximos')} y ${count(events, 'evento próximo', 'eventos próximos')}. Se avisa a quien esté en esos eventos. No se puede deshacer.`,
     deleteBody: 'También se eliminan los turnos y eventos pasados que tenga registrados. No se puede deshacer.',
   },
   timeZone: {
@@ -488,11 +495,18 @@ export const es = {
     nothingPlanned: 'Nada planificado todavía',
     hoursThisWeek: 'Horas esta semana',
     eventsAhead: 'Eventos por delante',
-    eventsAheadHint: 'Te avisamos por email si alguno cambia',
+    eventsAheadHint: 'Te avisamos si alguno cambia',
     noUpcoming: 'Todavía no tienes turnos',
     noPast: 'No hay turnos pasados',
-    noUpcomingBody: 'Los turnos nuevos aparecerán aquí y recibirás un email por cada uno.',
+    noUpcomingBody: 'Los turnos nuevos aparecerán aquí y recibirás un aviso por cada uno.',
     eventsDuring: (n: number) => `${count(n, 'evento', 'eventos')} durante este turno`,
+  },
+  eventDetails: {
+    yourShift: 'Tu turno',
+    onEvent: 'En este evento',
+    onlyYou: 'Solo tú',
+    youAnd: (n: number) => `Tú y ${count(n, 'persona más', 'personas más')}`,
+    readOnly: 'Solo tu encargado puede cambiar el evento. Si cambia, te llegará un aviso.',
   },
   hours: {
     title: 'Horas',
@@ -569,7 +583,7 @@ export const es = {
     current: 'Vigente',
     upcoming: 'Próxima',
     from: (date: string) => `desde el ${date}`,
-    hint: 'Cada tarifa se aplica desde su fecha hasta que empieza la siguiente. Una tarifa no se edita: añade una nueva. Si empieza en una fecha pasada, cambia el coste de los días trabajados desde entonces.',
+    hint: 'Cada tarifa se aplica desde su fecha hasta que empieza la siguiente. Para un cambio de sueldo, añade una nueva. Añadir una desde una fecha pasada, o editarla o quitarla, cambia el coste de los días en que se aplica.',
     empty: 'Todavía no tiene tarifa, así que su coste no se puede calcular.',
     amount: 'Euros por hora',
     amountPlaceholder: '12,50',
@@ -581,6 +595,12 @@ export const es = {
     pastTitle: 'Aplicar la tarifa desde una fecha pasada',
     pastBody: (rate: string, date: string) =>
       `Los días trabajados desde el ${date} pasarán a calcularse con ${rate}, hasta que empiece la tarifa siguiente si la hay. Su coste cambiará en las horas y en los informes.`,
+    edit: 'Editar',
+    editLabel: (rate: string, date: string) => `Editar la tarifa de ${rate} desde el ${date}`,
+    editTitle: 'Editar esta tarifa',
+    editBody: 'Los días en que se aplica, antes y después del cambio, se vuelven a calcular en las horas y en los informes.',
+    saved: 'Tarifa guardada',
+    removeAction: 'Quitar',
     remove: (rate: string, date: string) => `Quitar la tarifa de ${rate} desde el ${date}`,
     removeTitle: 'Quitar esta tarifa',
     removeConfirm: 'Quitar tarifa',
@@ -1521,8 +1541,13 @@ export const es = {
     shiftCancelled: 'Se ha cancelado uno de tus turnos',
     eventChanged: (title: string) => `Ha cambiado el evento ${title}`,
     eventUnassigned: (title: string) => `Ya no estás en ${title}`,
+    /** Global events, for everyone at the venue; title is the first one's */
+    eventsAnnounced: (n: number, title: string) => (n === 1 ? `Nuevo evento para todos: ${title}` : `${n} eventos nuevos para todos`),
     before: 'Antes',
     now: 'Ahora',
+    /** Before a shift's new notes */
+    notes: 'Notas',
+    notesRemoved: 'Se han quitado las notas',
     reasons: {
       EVENT_CANCELLED: 'El evento se ha cancelado.',
       NO_COVERING_SHIFT: 'Ya no tienes un turno que cubra este evento.',
@@ -1535,12 +1560,12 @@ export const es = {
     enabled: 'Notificaciones activadas en este dispositivo',
     disabled: 'Notificaciones desactivadas en este dispositivo',
     state: {
-      off: 'Recibe en este dispositivo tus turnos y eventos nuevos, sus cambios y cancelaciones, también con la app cerrada. El correo te sigue llegando igual.',
+      off: 'Recibe en este dispositivo tus turnos y eventos nuevos, sus cambios y cancelaciones, también con la app cerrada. Además, los tienes en Avisos.',
       on: 'Este dispositivo recibe tus avisos de turnos y eventos.',
       denied: 'Has bloqueado las notificaciones de Khronos en este navegador. Permítelas en los ajustes del navegador y vuelve aquí para activarlas.',
       install: 'En iPhone y iPad, primero añade Khronos a la pantalla de inicio (Compartir → Añadir a pantalla de inicio) y actívalas desde la app.',
-      unavailable: 'Las notificaciones no están disponibles en este servidor. Te seguirán llegando por correo.',
-      unsupported: 'Este navegador no puede recibir notificaciones. Te seguirán llegando por correo.',
+      unavailable: 'Las notificaciones push no están disponibles en este servidor. Seguirás viéndolas en Avisos.',
+      unsupported: 'Este navegador no puede recibir notificaciones push. Seguirás viéndolas en Avisos.',
     },
   },
   crash: {

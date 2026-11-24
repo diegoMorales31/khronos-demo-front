@@ -128,6 +128,11 @@ describe('shiftCovers', () => {
     expect(shiftCovers(shift, at('2026-11-18T18:00:00'))).toBe(false)
   })
 
+  it('covers a global event from any zone, still only while the shift runs', () => {
+    expect(shiftCovers({ ...shift, zoneId: 2 }, { zoneId: null, dateTime: '2026-11-17T18:00:00' })).toBe(true)
+    expect(shiftCovers({ ...shift, zoneId: 2 }, { zoneId: null, dateTime: '2026-11-17T23:00:00' })).toBe(false)
+  })
+
   it('covers the small hours with the night shift of the day before', () => {
     const night = { zoneId: 1, date: '2026-11-20', startTime: '18:00:00', endTime: '02:00:00' }
     expect(shiftCovers(night, at('2026-11-20T23:30:00'))).toBe(true)

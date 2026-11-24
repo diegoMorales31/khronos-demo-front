@@ -276,7 +276,7 @@ describe('person page', () => {
         : undefined,
     )
     renderApp(PERSON)
-    expect(await screen.findByText(/Si empieza en una fecha pasada, cambia el coste de los días trabajados/)).toBeTruthy()
+    expect(await screen.findByText(/Añadir una desde una fecha pasada, o editarla o quitarla, cambia el coste/)).toBeTruthy()
     fireEvent.change(screen.getByLabelText('Euros por hora'), { target: { value: '12,50' } })
     fireEvent.change(screen.getByLabelText('Se aplica desde'), { target: { value: past } })
     fireEvent.click(screen.getByRole('button', { name: 'Añadir tarifa' }))
@@ -292,6 +292,59 @@ describe('person page', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([{ hourlyRate: 12.5, effectiveFrom: past }])
     expect(screen.getByText('Tarifa añadida')).toBeTruthy()
+  })
+
+  it('edits the only rate but never removes it', async () => {
+    const only = [{ id: 1, workerId: 5, hourlyRate: 11, effectiveFrom: '2026-01-01', createdAt: '2026-01-01T10:00:00Z' }]
+    const calls = ownerApi(
+      (call) =>
+        call.method === 'PUT' && call.path === '/workers/5/rates/1'
+          ? json(200, { ...only[0], hourlyRate: 11.75, effectiveFrom: '2025-12-01' })
+          : undefined,
+      only,
+    )
+    renderApp(PERSON)
+    expect(await screen.findByText('Vigente')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /^Quitar la tarifa/ })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: /^Editar la tarifa de 11,00\s€\/h desde el/ }))
+    const dialog = screen.getByRole('dialog', { name: 'Editar esta tarifa' })
+    const amount = within(dialog).getByLabelText('Euros por hora') as HTMLInputElement
+    expect(amount.value).toBe('11.00')
+    fireEvent.change(amount, { target: { value: '11,75' } })
+    fireEvent.change(within(dialog).getByLabelText('Se aplica desde'), { target: { value: '2025-12-01' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(calls.filter((c) => c.method === 'PUT').map((c) => c.body)).toEqual([{ hourlyRate: 11.75, effectiveFrom: '2025-12-01' }])
+    expect(screen.getByText('Tarifa guardada')).toBeTruthy()
+  })
+
+  it('removes the rate in force when there is one before it, and refuses to move one onto another day', async () => {
+    const rates = [
+      { id: 1, workerId: 5, hourlyRate: 11, effectiveFrom: '2025-01-01', createdAt: '2025-01-01T10:00:00Z' },
+      { id: 2, workerId: 5, hourlyRate: 12, effectiveFrom: '2026-01-01', createdAt: '2026-01-01T10:00:00Z' },
+    ]
+    const calls = ownerApi(
+      (call) => (call.method === 'DELETE' && call.path === '/workers/5/rates/2' ? new Response(null, { status: 204 }) : undefined),
+      rates,
+    )
+    renderApp(PERSON)
+    expect(await screen.findByText('Vigente')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: /^Editar la tarifa de 12,00/ }))
+    const editing = screen.getByRole('dialog', { name: 'Editar esta tarifa' })
+    fireEvent.change(within(editing).getByLabelText('Se aplica desde'), { target: { value: '2025-01-01' } })
+    expect(within(editing).getByText('Ya hay una tarifa que empieza ese día')).toBeTruthy()
+    expect((within(editing).getByRole('button', { name: 'Guardar' }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(within(editing).getByRole('button', { name: 'Cancelar' }))
+
+    fireEvent.click(screen.getByRole('button', { name: /^Quitar la tarifa de 12,00/ }))
+    const removing = screen.getByRole('dialog', { name: 'Quitar esta tarifa' })
+    expect(within(removing).getByText(/pasan a calcularse con la tarifa anterior/)).toBeTruthy()
+    fireEvent.click(within(removing).getByRole('button', { name: 'Quitar tarifa' }))
+    await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.path === '/workers/5/rates/2')).toBe(true))
+    expect(await screen.findByText('Tarifa quitada')).toBeTruthy()
   })
 
   it('says so when the person is not on this venue', async () => {

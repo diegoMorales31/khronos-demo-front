@@ -14,7 +14,8 @@ export interface User {
   firstName: string
   lastName: string
   phoneNumber: string | null
-  email: string
+  /** Optional: null when the person has none */
+  email: string | null
   role: Role
   /** Owners only; null for anyone else, and missing from APIs older than plans */
   plan?: Plan | null
@@ -35,7 +36,8 @@ export interface UserCreate {
   firstName: string
   lastName: string
   phoneNumber?: string | null
-  email: string
+  /** Optional; send null for none */
+  email?: string | null
 }
 
 export type UserUpdate = Omit<UserCreate, 'password'>
@@ -92,6 +94,8 @@ export interface Shift {
   zoneId: number
   endsNextDay: boolean
   durationMinutes: number
+  /** The owner's notes for the shift, shown to the worker; null when there are none */
+  notes: string | null
 }
 
 /** The request keeps its shape: an endTime at or before startTime means the next day */
@@ -101,15 +105,21 @@ export interface ShiftInput {
   date: string
   startTime: string
   endTime: string
+  /** Optional, up to 500 characters; null or blank for none */
+  notes?: string | null
 }
 
-/** dateTime is a local ISO date-time, YYYY-MM-DDTHH:mm:ss */
+/**
+ * dateTime is a local ISO date-time, YYYY-MM-DDTHH:mm:ss. A global event takes place in every zone
+ * of the venue, so it has no zoneId or zoneName.
+ */
 export interface KEvent {
   id: number
   title: string
   dateTime: string
-  zoneId: number
-  zoneName: string
+  zoneId: number | null
+  zoneName: string | null
+  global: boolean
   peopleNumber: number
   establishmentId: number
   description: string | null
@@ -122,6 +132,9 @@ export interface EventInput {
   peopleNumber: number
   description?: string | null
 }
+
+/** An event in every zone of the venue: the same fields, without a zone */
+export type GlobalEventInput = Omit<EventInput, 'zoneId'>
 
 export interface Assignment {
   id: number
@@ -153,7 +166,7 @@ export interface Period {
 
 /* ---------- Hourly rates (staff cost). Only the owner and admins see them. ---------- */
 
-/** A rate applies from effectiveFrom until the next one starts. Past rates are never edited. */
+/** A rate applies from effectiveFrom until the next one starts. Editing or removing one reprices the days it covers. */
 export interface WorkerRate {
   id: number
   workerId: number
@@ -781,13 +794,16 @@ export interface NoticeShift {
   /** Ends after midnight, as in 18:00–02:00 */
   endsNextDay: boolean
   zone: string
+  /** The owner's notes; null when there are none, missing from notices older than notes */
+  notes?: string | null
 }
 
 /** An event as a notification describes it; dateTime is local, "2030-05-10T19:00" */
 export interface NoticeEvent {
   title: string
   dateTime: string
-  zone: string
+  /** null for a global event, in every zone */
+  zone: string | null
 }
 
 interface NoticeBase {
@@ -806,6 +822,8 @@ export type Notice = NoticeBase &
     | { type: 'SHIFT_CANCELLED'; data: { shift: NoticeShift } }
     | { type: 'EVENT_CHANGED'; data: { before: NoticeEvent; after: NoticeEvent } }
     | { type: 'EVENT_UNASSIGNED'; data: { event: NoticeEvent; reason: 'EVENT_CANCELLED' | 'NO_COVERING_SHIFT' | null } }
+    /** Global events, told to everyone at the venue, whether or not they are on them */
+    | { type: 'EVENT_ANNOUNCED'; data: { events: NoticeEvent[] } }
   )
 
 export interface NoticePage {

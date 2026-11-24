@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { ApiError, setAccessToken, setUnauthorizedHandler } from '../api/client'
 import { api } from '../api/endpoints'
 import type { TokenResponse, User } from '../api/types'
+import { showAppBadge } from '../lib/badge'
 import { clearDrafts } from '../lib/drafts'
 
 // Signing in keeps the person signed in on this device until they sign out. The API's access token
@@ -116,8 +117,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       refreshTimer.current = null
       session.current = null
       writeSession(null)
-      // What this person left half typed is not for whoever signs in next on this device
+      // What this person left half typed is not for whoever signs in next on this device, nor their count on the icon
       clearDrafts()
+      void showAppBadge(0)
       setAccessToken(null)
       setSignedInAt(null)
       setUser(null)
@@ -225,6 +227,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setReady(false)
       setUser(null)
       clearDrafts()
+      void showAppBadge(0)
       queryClient.clear()
       adoptSession(next)
       navigate('/', { replace: true })

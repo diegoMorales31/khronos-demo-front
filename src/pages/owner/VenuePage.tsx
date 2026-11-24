@@ -70,7 +70,8 @@ export default function VenuePage() {
   // A shift is ahead until it ends
   const upcoming = (zoneId: number) => ({
     shifts: (shifts.data ?? []).filter((s) => s.zoneId === zoneId && shiftWindow(s, venueZone).end > now).length,
-    events: (events.data ?? []).filter((e) => e.zoneId === zoneId && eventDate(e.dateTime) >= day).length,
+    // Global events take place in every zone, so each zone counts them
+    events: (events.data ?? []).filter((e) => (e.zoneId === zoneId || e.global) && eventDate(e.dateTime) >= day).length,
   })
   const venueDirty =
     name.trim() !== venue.establishmentName || address.trim() !== venue.establishmentAddress || timeZone !== savedZone

@@ -10,7 +10,7 @@ import reactHooks from 'eslint-plugin-react-hooks'
 import globals from 'globals'
 
 export default [
-  { ignores: ['dist', 'node_modules', 'coverage'] },
+  { ignores: ['dist', 'node_modules', 'coverage', '.cloudflare'] },
   js.configs.recommended,
   {
     files: ['**/*.{ts,tsx}'],

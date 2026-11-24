@@ -3,6 +3,7 @@
 // so an installed app opens without the network; the API is never cached.
 import { cleanupOutdatedCaches, createHandlerBoundToURL, precacheAndRoute } from 'workbox-precaching'
 import { NavigationRoute, registerRoute } from 'workbox-routing'
+import { showAppBadge } from './lib/badge'
 
 declare let self: ServiceWorkerGlobalScope
 
@@ -12,9 +13,9 @@ cleanupOutdatedCaches()
 // BrowserRouter paths are not files: any page load gets index.html, and the router takes it from there
 registerRoute(new NavigationRoute(createHandlerBoundToURL('index.html'), { denylist: [/^\/api\//] }))
 
-// A push from the API (PushServiceImpl): { title, body, url }
+// A push from the API (PushServiceImpl): { title, body, url, unread }
 self.addEventListener('push', (event) => {
-  let data: { title?: string; body?: string; url?: string }
+  let data: { title?: string; body?: string; url?: string; unread?: number }
   try {
     data = event.data?.json() ?? {}
   } catch {
@@ -27,6 +28,8 @@ self.addEventListener('push', (event) => {
         icon: '/pwa-192x192.png',
         data: { url: data.url ?? '/' },
       })
+      // The worker's unread count on the app's icon, even with the app closed (src/lib/badge.ts)
+      if (typeof data.unread === 'number') await showAppBadge(data.unread, self.navigator)
       // An open app refreshes its list of notifications and the unread badge
       for (const client of await self.clients.matchAll({ type: 'window' })) client.postMessage({ type: 'PUSH_RECEIVED' })
     })(),

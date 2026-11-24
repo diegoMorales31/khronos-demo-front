@@ -12,6 +12,7 @@ import type {
   Establishment,
   EstablishmentInput,
   EventInput,
+  GlobalEventInput,
   Expense,
   ExpenseInput,
   ExpenseQuery,
@@ -126,7 +127,7 @@ export const api = {
     byWorker: (workerId: number, range?: DateRange) =>
       request<Shift[]>('GET', `/worker-shifts/worker/${workerId}${rangeQuery(range)}`),
     create: (input: ShiftInput[]) => request<Shift[]>('POST', '/worker-shifts', input),
-    /** Shifts and the events to put people on, saved together; each person gets one email with both */
+    /** Shifts and the events to put people on, saved together; each person gets one notification with both */
     createWithEvents: (input: { shifts: ShiftInput[]; assignments: { workerId: number; eventId: number }[] }) =>
       request<{ shifts: Shift[]; assignments: Assignment[] }>('POST', '/worker-shifts/with-events', input),
     update: (id: number, input: ShiftInput) => request<Shift>('PUT', `/worker-shifts/${id}`, input),
@@ -137,6 +138,11 @@ export const api = {
       request<KEvent[]>('GET', `/events/establishment/${id}${rangeQuery(range)}`),
     create: (input: EventInput[]) => request<KEvent[]>('POST', '/events', input),
     update: (id: number, input: EventInput) => request<KEvent>('PUT', `/events/${id}`, input),
+    /** Global events, in every zone of the venue; saved all or nothing, like create */
+    createGlobal: (establishmentId: number, input: GlobalEventInput[]) =>
+      request<KEvent[]>('POST', `/events/establishment/${establishmentId}`, input),
+    /** Makes the event global, or edits one that already is */
+    updateGlobal: (id: number, input: GlobalEventInput) => request<KEvent>('PUT', `/events/${id}/global`, input),
     remove: (id: number) => request<void>('DELETE', `/events/${id}`),
   },
   assignments: {
@@ -144,6 +150,8 @@ export const api = {
     byEstablishment: (establishmentId: number, range?: DateRange) =>
       request<Assignment[]>('GET', `/worker-events/establishment/${establishmentId}${rangeQuery(range)}`),
     byWorker: (workerId: number) => request<Assignment[]>('GET', `/worker-events/worker/${workerId}`),
+    /** Everyone on one event; a worker of the venue may read it too, but only gets ids, no names */
+    byEvent: (eventId: number) => request<Assignment[]>('GET', `/worker-events/event/${eventId}`),
     create: (pairs: { workerId: number; eventId: number }[]) => request<Assignment[]>('POST', '/worker-events', pairs),
     remove: (id: number) => request<void>('DELETE', `/worker-events/${id}`),
   },
@@ -152,6 +160,9 @@ export const api = {
     /** Newest first */
     byWorker: (workerId: number) => request<WorkerRate[]>('GET', `/workers/${workerId}/rates`),
     create: (workerId: number, input: WorkerRateInput) => request<WorkerRate>('POST', `/workers/${workerId}/rates`, input),
+    update: (workerId: number, rateId: number, input: WorkerRateInput) =>
+      request<WorkerRate>('PUT', `/workers/${workerId}/rates/${rateId}`, input),
+    /** 409 for the person's only rate: it is edited instead */
     remove: (workerId: number, rateId: number) => request<void>('DELETE', `/workers/${workerId}/rates/${rateId}`),
   },
   timeEntries: {

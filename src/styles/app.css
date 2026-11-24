@@ -430,6 +430,7 @@ a {
 }
 
 .btn-icon {
+  flex: none;
   width: 36px;
   padding: 0;
 }
@@ -740,12 +741,13 @@ a {
   container: table-box / inline-size;
 }
 
+/* Team keeps its labels, like the time entries' actions: only phones drop them (see the 560px rule) */
 @container table-box (max-width: 1180px) {
-  .table .btn-compact .btn-label {
+  .table:not(.team-table) .btn-compact .btn-label {
     display: none;
   }
 
-  .table .btn-compact.btn-sm {
+  .table:not(.team-table) .btn-compact.btn-sm {
     width: 30px;
     padding: 0;
   }
@@ -2998,6 +3000,29 @@ a {
   text-underline-offset: 2px;
 }
 
+/* An event under a worker's shift: the whole line opens its details */
+.event-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 12px;
+  width: 100%;
+  margin: 0 -8px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  box-sizing: content-box;
+}
+
+.event-line:hover {
+  background: var(--raised);
+}
+
 .stock-filters .check {
   height: 36px;
 }
@@ -4042,6 +4067,12 @@ a {
   align-items: start;
 }
 
+/* Global events, in every zone, have no zone column */
+.batch-rows.no-zone .batch-row,
+.batch-rows.no-zone .batch-head {
+  grid-template-columns: minmax(0, 1.6fr) 132px 96px 80px 30px;
+}
+
 .batch-row.failed .input,
 .batch-row.failed .select {
   border-color: var(--negative);
@@ -4311,7 +4342,8 @@ a {
     display: none;
   }
 
-  .batch-row {
+  .batch-row,
+  .batch-rows.no-zone .batch-row {
     grid-template-columns: 1fr 1fr;
     padding-bottom: 12px;
     border-bottom: 1px solid var(--line);
@@ -4329,7 +4361,7 @@ a {
 /* Phones */
 @media (max-width: 560px) {
   .main {
-    padding: 12px 12px 48px;
+    padding: 16px 16px 48px;
   }
 
   .row-2 {
@@ -4345,7 +4377,13 @@ a {
   }
 
   .board {
-    --name-col: 104px;
+    --name-col: 128px;
+  }
+
+  /* The add button fits the name column; it never runs into the hours */
+  .board-add-cell {
+    padding-left: 4px;
+    overflow: hidden;
   }
 
   .board-inner {
@@ -4448,5 +4486,56 @@ button.nav-link {
 @keyframes spin {
   to {
     transform: rotate(360deg);
+  }
+}
+
+/* Phones and touch screens. A field's text is 16px, the overrides above included: Safari on iPhone
+   zooms the page in when a smaller one is tapped and leaves it zoomed, so people had to pinch back
+   out. Buttons, chips and switches grow to a size a finger hits without catching the one beside it. */
+@media (max-width: 860px), (pointer: coarse) {
+  .input,
+  .select,
+  .textarea,
+  .input.mono,
+  .amount-input .input,
+  .quantity-input .input {
+    font-size: 16px;
+  }
+
+  .input,
+  .select {
+    height: 42px;
+  }
+
+  .btn {
+    height: 40px;
+  }
+
+  .btn-sm {
+    height: 36px;
+  }
+
+  .btn-icon {
+    width: 40px;
+  }
+
+  .btn-icon.btn-sm {
+    width: 36px;
+  }
+
+  /* A minimum, not a width: where the label shows (tablets, Team, time entries) the button grows
+     to fit it; where it is hidden the button is icon-only with no padding and stays 36px */
+  .table .btn-compact.btn-sm,
+  .now-item .btn-compact.btn-sm,
+  .btn-compact.btn-sm {
+    min-width: 36px;
+  }
+
+  .segmented button {
+    height: 36px;
+  }
+
+  .chip {
+    height: 38px;
   }
 }

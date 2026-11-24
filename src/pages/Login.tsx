@@ -141,6 +141,7 @@ function PreviewBoard() {
     endTime,
     endsNextDay: endsNextDay(startTime, endTime),
     durationMinutes: spanMinutes(startTime, endTime),
+    notes: null,
   })
   const shifts = [
     s(1, 1, 1, '16:00', '23:30'),
@@ -150,8 +151,8 @@ function PreviewBoard() {
     s(5, 5, 2, '11:00', '17:00'),
   ]
   const events: KEvent[] = [
-    { id: 1, title: dinner, dateTime: `${d}T19:30:00`, zoneId: 1, zoneName: hall, peopleNumber: 120, establishmentId: 1, description: null },
-    { id: 2, title: cocktails, dateTime: `${d}T21:00:00`, zoneId: 2, zoneName: terrace, peopleNumber: 80, establishmentId: 1, description: null },
+    { id: 1, title: dinner, dateTime: `${d}T19:30:00`, zoneId: 1, zoneName: hall, global: false, peopleNumber: 120, establishmentId: 1, description: null },
+    { id: 2, title: cocktails, dateTime: `${d}T21:00:00`, zoneId: 2, zoneName: terrace, global: false, peopleNumber: 80, establishmentId: 1, description: null },
   ]
   const assignments = new Map<number, Assignment[]>([
     [1, [{ id: 1, workerId: 1, eventId: 1 }]],
