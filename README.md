@@ -41,12 +41,12 @@ Taken with sample data (a made-up restaurant, Casa Lucía, and its staff), in Sp
 
 3. Open http://localhost:5173 and sign in with an API user.
 
-In development Vite proxies every `/api` call to the backend, so no CORS is needed. Point the proxy elsewhere with `KHRONOS_API_URL=http://host:port npm run dev`. For a production build served from another origin, set `VITE_API_URL` at build time and enable CORS on the API, exposing the `Retry-After` and `Content-Disposition` headers. Both variables are documented in `.env.example`; copy it to `.env.local` to set them.
+In development Vite proxies every `/api` call to the backend, so no CORS is needed. Point the proxy elsewhere with `KHRONOS_API_URL=http://host:port npm run dev`. For a production build served from another origin, set `VITE_API_URL` at build time and enable CORS on the API, exposing the `Retry-After` and `Content-Disposition` headers; `.env.production` sets it to the production API (see [Deploying](#deploying)). Both variables are documented in `.env.example`; copy it to `.env.local` to set them, keeping in mind that `.env.local` is read by production builds too and wins over `.env.production`.
 
 | Script | What it does |
 |---|---|
 | `npm run dev` | Dev server with the API proxy |
-| `npm run build` | Type-check and production build to `dist/` |
+| `npm run build` | Type-check and production build to `.cloudflare/`, with the production API from `.env.production` |
 | `npm run typecheck` | Type-check only |
 | `npm run lint` | ESLint, with no warnings allowed |
 | `npm test` | Unit and component tests (Vitest, jsdom, Testing Library) |
@@ -65,11 +65,11 @@ The app runs on Cloudflare Workers as static assets, Worker `khronos-demo-front`
 
 ```bash
 cf auth login                                                   # once
-git checkout main && git pull && git status --short             # nothing listed
-VITE_API_URL=https://unfurling-moonrise-5750.fly.dev npm run deploy
+git checkout main && git pull origin main && git status --short # nothing listed
+npm run typecheck && npm run deploy
 ```
 
-`VITE_API_URL` is read when the app is built, not when it runs: deploying without it builds an app that calls `/api` on its own origin, where nothing answers. `cf deploy` runs `vite build`, not the `build` script, so run `npm run typecheck` first. It writes its build to `.cloudflare/`, which Git and ESLint ignore. The API lets this origin in through `CORS_ALLOWED_ORIGINS`; a new domain for the app needs adding there too.
+**The API's address is in `.env.production`.** `VITE_API_URL` is read when the app is built, not when it runs: a build without it makes an app that calls `/api` on its own origin, where Cloudflare answers 405 and nobody can sign in. Vite reads `.env.production` in every production build (`npm run build` and `npm run deploy`, never `npm run dev` or the tests), so no build can leave it out by accident. A `VITE_API_URL` set in the shell or in `.env.local` wins over it: keep `.env.local` out of the folder you deploy from, or without that line. When the API moves, change `.env.production` (and the API's `CORS_ALLOWED_ORIGINS` if the app's domain changes too). `cf deploy` runs `vite build`, not the `build` script, so run `npm run typecheck` first. It writes its build to `.cloudflare/`, which Git and ESLint ignore. The API lets this origin in through `CORS_ALLOWED_ORIGINS`; a new domain for the app needs adding there too.
 
 ## What each role sees
 
