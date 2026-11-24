@@ -11,14 +11,22 @@ import { product } from '../test/inventory'
 
 const PHONE_WIDTH = 390
 
-/** jsdom's window is always 1024px wide, so the stylesheet's width queries are decided here for the phone */
+/**
+ * jsdom's window is always 1024px wide, so the stylesheet's width queries are decided here for the
+ * phone. Nor does it know env() or max(): the phone has no notch, so each safe-area inset is 0 and
+ * max(16px, 0px) is 16px.
+ */
 function asOnAPhone(stylesheet: string) {
-  return stylesheet.replace(/@media ([^{]*width[^{]*)\{/g, (_, query: string) => {
-    const applies = [...query.matchAll(/\((min|max)-width:\s*(\d+)px\)/g)].every(([, bound, px]) =>
-      bound === 'min' ? PHONE_WIDTH >= Number(px) : PHONE_WIDTH <= Number(px),
-    )
-    return `@media ${applies ? 'all' : 'not all'} {`
-  })
+  return stylesheet
+    .replace(/@media ([^{]*width[^{]*)\{/g, (_, query: string) => {
+      const applies = [...query.matchAll(/\((min|max)-width:\s*(\d+)px\)/g)].every(([, bound, px]) =>
+        bound === 'min' ? PHONE_WIDTH >= Number(px) : PHONE_WIDTH <= Number(px),
+      )
+      return `@media ${applies ? 'all' : 'not all'} {`
+    })
+    .replace(/env\(safe-area-inset-\w+\)/g, '0px')
+    .replace(/max\(([^,()]+), 0px\)/g, '$1')
+    .replace(/calc\(([^()]+) \+ 0px\)/g, '$1')
 }
 
 beforeAll(() => {

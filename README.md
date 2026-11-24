@@ -170,6 +170,7 @@ Drinks and supplies, for the owner. Every screen has its own address under `/inv
 Every screen fits from 360px wide (small Android phones) up, without scrolling sideways or zooming:
 
 - **16px between the content and the edges of the screen** on phones.
+- **Clear of the notch and the home bar.** The page runs edge to edge (`viewport-fit=cover` in `index.html`), so backgrounds fill those areas, and the top bar, side menu, page, dialogs, drawer, toasts, banners, the stock count's bar and the sign-in form add the safe-area insets (`env(safe-area-inset-*)`) to their spacing. The insets are 0 where a screen has no notch, so nothing moves elsewhere.
 - **Fields have 16px text** on phones and touch screens. Safari on iPhone zooms the page in when a field with smaller text is tapped, and leaves it zoomed; the times, dates, amounts and quantities the desktop shows at 13–15px included.
 - **Buttons, switches and chips are 36–40px tall** on phones and touch screens, so a finger hits the one it means.
 - **The schedule board** keeps a 128px names column on phones, with the add-shift button inside it; the hours scroll sideways within the board.
