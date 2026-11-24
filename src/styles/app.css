@@ -1580,9 +1580,41 @@ a {
   color: var(--text-2);
 }
 
-/* The owner's hours table */
+/* The owner's hours table: it scrolls sideways inside its card, the names stay put. Its layout
+   follows the card's width rather than the screen's, since the side menu takes 248px from 861px up */
 .hours-card {
+  container: hours-box / inline-size;
+}
+
+/* A shadow on the right edge while there are columns past it; the card-coloured cover scrolls
+   with the content and hides the shadow once the last column is in view */
+.hours-scroll {
   overflow-x: auto;
+  overscroll-behavior-x: contain;
+  border-radius: inherit;
+  background:
+    linear-gradient(to left, var(--card) 40%, transparent) right center / 32px 100% no-repeat local,
+    linear-gradient(to left, color-mix(in srgb, var(--text) 14%, transparent), transparent) right center / 12px 100% no-repeat scroll;
+}
+
+.hours-scroll-hint {
+  display: none;
+  margin: 0;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+
+.hours-table .cell-person {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--card);
+  box-shadow: inset -1px 0 0 var(--line);
+}
+
+.hours-table tbody tr:hover .cell-person {
+  background: var(--raised);
 }
 
 .hours-table th,
@@ -1664,33 +1696,51 @@ a {
 }
 
 .cell-bar {
-  width: 140px;
-  min-width: 120px;
+  width: 170px;
+  min-width: 150px;
+}
+
+/* Worked against the person's own plan: the full track is the plan */
+.hours-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .hours-bar {
   position: relative;
+  flex: 1;
   height: 8px;
   border-radius: 4px;
   background: var(--raised-2);
+  overflow: hidden;
 }
 
 .hours-bar-fill {
   position: absolute;
   inset: 0 auto 0 0;
-  max-width: 100%;
   border-radius: 4px;
   background: var(--text-3);
 }
 
-/* The plan, drawn like the board's coverage line */
-.hours-bar-plan {
-  position: absolute;
-  top: -4px;
-  bottom: -4px;
-  width: 0;
-  border-left: 2px solid var(--accent);
-  transform: translateX(-1px);
+.hours-percent {
+  min-width: 44px;
+  font-size: 12px;
+  text-align: right;
+  color: var(--text-2);
+}
+
+.hours-progress.done .hours-bar-fill {
+  background: var(--positive);
+}
+
+.hours-progress.over .hours-bar-fill {
+  background: var(--accent);
+}
+
+.hours-progress.over .hours-percent {
+  color: var(--accent-ink);
+  font-weight: 500;
 }
 
 /* "Now" on the schedule: who is clocked in */
@@ -1889,94 +1939,64 @@ a {
   }
 }
 
-/* Sorting picker, for when the table turns into cards */
-.hours-sort {
-  display: none;
+/* Touch screens show no scrollbar: say that the table scrolls */
+@media (hover: none) {
+  .hours-scroll-hint {
+    display: block;
+  }
 }
 
-@media (max-width: 860px) {
-  .hours-sort {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 12px 16px;
-    border-bottom: 1px solid var(--line);
-  }
-
-  .hours-sort .label {
-    font-size: 13px;
-    color: var(--text-2);
-    white-space: nowrap;
-  }
-
-  .hours-table thead {
-    display: none;
-  }
-
-  .hours-table,
-  .hours-table tbody,
-  .hours-table tfoot {
-    display: block;
-  }
-
-  .hours-table tr {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 10px 12px;
-    padding: 14px 16px;
-    border-bottom: 1px solid var(--line);
-  }
-
-  .hours-table tbody tr:hover {
-    background: none;
-  }
-
-  .hours-table tfoot tr {
-    background: var(--raised);
-    border-radius: 0 0 14px 14px;
-    border-bottom: 0;
-  }
-
+/* A phone-wide card: tighter cells and a narrower names column, so the bar shows next to the hours */
+@container hours-box (max-width: 600px) {
   .hours-table th,
-  .hours-table td,
+  .hours-table td {
+    padding: 0 6px;
+  }
+
   .hours-table th:first-child,
-  .hours-table td:first-child,
+  .hours-table td:first-child {
+    padding-left: 12px;
+  }
+
   .hours-table th:last-child,
-  .hours-table td:last-child,
-  .hours-table tfoot th,
-  .hours-table tfoot td {
-    display: block;
-    height: auto;
-    padding: 0;
-    border: 0;
-    text-align: left;
+  .hours-table td:last-child {
+    padding-right: 12px;
+  }
+
+  .hours-table .cell-person {
+    max-width: 104px;
+    padding-right: 8px;
     white-space: normal;
   }
 
-  .hours-table tfoot .right {
-    text-align: left;
-  }
-
-  .hours-table td[data-label]::before {
-    content: attr(data-label);
-    display: block;
-    margin-bottom: 2px;
-    font-family: var(--font);
-    font-size: 11px;
-    line-height: 14px;
-    font-weight: 400;
-    color: var(--text-3);
-  }
-
-  .hours-table .cell-person,
-  .hours-table .cell-bar {
-    grid-column: 1 / -1;
-    width: auto;
-  }
-
-  .hours-table td.cell-bar:empty,
-  .hours-table td.right:empty {
+  .hours-table .cell-person .avatar {
     display: none;
+  }
+
+  /* Only the column it is sorted by keeps its arrow */
+  .hours-table .sort-button:not(.active) svg {
+    display: none;
+  }
+
+  .hours-table .cell-bar {
+    width: auto;
+    min-width: 96px;
+  }
+
+  /* The figure first, so it shows even when the bar is past the edge */
+  .hours-progress {
+    gap: 6px;
+  }
+
+  .hours-bar {
+    order: 1;
+    min-width: 36px;
+  }
+
+  /* Wide enough for "125 %", so every bar starts at the same place */
+  .hours-percent {
+    min-width: 5ch;
+    text-align: left;
   }
 }
 

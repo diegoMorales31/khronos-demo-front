@@ -104,7 +104,40 @@ describe('HoursTable', () => {
     const alvaro = screen.getByRole('link', { name: 'Álvaro Ruiz' }).closest('tr')!
     expect(within(alvaro).getByText('+5h')).toBeTruthy()
     expect(plain(within(alvaro).getByText(/\/h$/).textContent)).toBe('11,00 €/h')
-    expect(within(alvaro).getByRole('img', { name: 'Trabajado 25h de 20h planificadas' })).toBeTruthy()
+    expect(within(alvaro).getByRole('img', { name: 'Trabajado 25h de 20h planificadas (125 %)' })).toBeTruthy()
+  })
+
+  it('measures each bar against that person\'s own plan', () => {
+    renderTable()
+    const bar = (name: string) => screen.getByRole('link', { name }).closest('tr')!.querySelector('.hours-progress') as HTMLElement
+    // 38h 30m of 40h: the fill is the share of their plan, not of the longest row
+    expect(bar('Marta Ruiz').className).toContain('under')
+    expect((bar('Marta Ruiz').querySelector('.hours-bar-fill') as HTMLElement).style.width).toBe('96.25%')
+    expect(plain(bar('Marta Ruiz').textContent)).toBe('96 %')
+    // Past the plan the bar stays full and says by how much
+    expect(bar('Álvaro Ruiz').className).toContain('over')
+    expect((bar('Álvaro Ruiz').querySelector('.hours-bar-fill') as HTMLElement).style.width).toBe('100%')
+    const total = screen.getByRole('rowheader', { name: 'Total' }).closest('tr')!
+    expect(within(total).getByRole('img', { name: 'Trabajado 63h 30m de 68h planificadas (93 %)' })).toBeTruthy()
+  })
+
+  it('says when someone worked without any shift planned', () => {
+    render(
+      <MemoryRouter>
+        <LocaleProvider initialLocale="es">
+          <HoursTable
+            report={{
+              ...report,
+              workers: [row(4, 'Sara', { workedMinutes: 600, entriesCount: 2 })],
+              totals: { plannedMinutes: 0, workedMinutes: 600, differenceMinutes: 600, plannedCost: null, actualCost: null },
+            }}
+            personHref={(id) => `/team/${id}`}
+          />
+        </LocaleProvider>
+      </MemoryRouter>,
+    )
+    expect(screen.queryByRole('img')).toBeNull()
+    expect(screen.getAllByText('Sin turnos')).toHaveLength(2)
   })
 
   it('offers to add a rate for someone without one, and marks inactive people', () => {
