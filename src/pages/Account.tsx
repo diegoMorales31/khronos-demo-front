@@ -85,11 +85,6 @@ export default function Account() {
             </Field>
           </div>
           <div className="row-2">
-            <Field label={t.fields.email} error={fe.email} hint={t.common.optional}>
-              {(id) => (
-                <input id={id} type="email" className="input" value={profile.email} onChange={(e) => setProfile({ ...profile, email: e.target.value })} />
-              )}
-            </Field>
             <Field label={t.fields.phone} error={fe.phoneNumber} hint={t.common.optional}>
               {(id) => (
                 <input
@@ -99,6 +94,11 @@ export default function Account() {
                   value={profile.phoneNumber}
                   onChange={(e) => setProfile({ ...profile, phoneNumber: e.target.value })}
                 />
+              )}
+            </Field>
+            <Field label={t.fields.email} error={fe.email} hint={t.common.optional}>
+              {(id) => (
+                <input id={id} type="email" className="input" value={profile.email} onChange={(e) => setProfile({ ...profile, email: e.target.value })} />
               )}
             </Field>
           </div>

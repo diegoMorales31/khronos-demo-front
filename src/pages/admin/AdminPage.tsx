@@ -88,9 +88,9 @@ export default function AdminPage() {
                     </td>
                     <td>{v.ownerName}</td>
                     <td className="hide-sm">
-                      <div>{v.ownerEmail ?? '—'}</div>
-                      <div className="muted mono" style={{ fontSize: 12 }}>
-                        {v.ownerPhone || '—'}
+                      <div className="mono">{v.ownerPhone || '—'}</div>
+                      <div className="muted" style={{ fontSize: 12 }}>
+                        {v.ownerEmail || '—'}
                       </div>
                     </td>
                     <td className="right">
@@ -244,11 +244,11 @@ function NewOwnerDialog({ onClose }: { onClose: () => void }) {
           </Field>
         </div>
         <div className="row-2">
-          <Field label={t.fields.email} error={fe.email} hint={t.common.optional}>
-            {(id) => <input id={id} type="email" className="input" value={form.email ?? ''} onChange={(e) => set('email', e.target.value)} />}
-          </Field>
           <Field label={t.fields.phone} error={fe.phoneNumber} hint={t.common.optional}>
             {(id) => <input id={id} type="tel" className="input mono" value={form.phoneNumber ?? ''} onChange={(e) => set('phoneNumber', e.target.value)} />}
+          </Field>
+          <Field label={t.fields.email} error={fe.email} hint={t.common.optional}>
+            {(id) => <input id={id} type="email" className="input" value={form.email ?? ''} onChange={(e) => set('email', e.target.value)} />}
           </Field>
         </div>
         <div className="row-2">

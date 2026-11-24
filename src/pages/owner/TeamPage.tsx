@@ -96,7 +96,7 @@ export default function TeamPage() {
         </div>
       ) : (
         <div className="card" style={{ overflowX: 'auto' }}>
-          <table className="table">
+          <table className="table team-table">
             <thead>
               <tr>
                 <th>{t.team.name}</th>
@@ -125,9 +125,9 @@ export default function TeamPage() {
                       </div>
                     </td>
                     <td className="hide-sm">
-                      <div>{m.user.email || '—'}</div>
-                      <div className="muted mono" style={{ fontSize: 12 }}>
-                        {m.user.phoneNumber || '—'}
+                      <div className="mono">{m.user.phoneNumber || '—'}</div>
+                      <div className="muted" style={{ fontSize: 12 }}>
+                        {m.user.email || '—'}
                       </div>
                     </td>
                     <td>
@@ -266,13 +266,13 @@ function AddPersonDialog({ venueId, onClose }: { venueId: number; onClose: () =>
           </Field>
         </div>
         <div className="row-2">
-          <Field label={t.fields.email} error={fe.email} hint={t.common.optional}>
-            {(id) => <input id={id} type="email" className="input" value={form.email ?? ''} onChange={(e) => set('email', e.target.value)} />}
-          </Field>
           <Field label={t.fields.phone} error={fe.phoneNumber} hint={t.common.optional}>
             {(id) => (
               <input id={id} type="tel" className="input mono" value={form.phoneNumber ?? ''} onChange={(e) => set('phoneNumber', e.target.value)} />
             )}
+          </Field>
+          <Field label={t.fields.email} error={fe.email} hint={t.common.optional}>
+            {(id) => <input id={id} type="email" className="input" value={form.email ?? ''} onChange={(e) => set('email', e.target.value)} />}
           </Field>
         </div>
         <div className="row-2">
@@ -352,11 +352,11 @@ function EditPersonDialog({ member, onClose }: { member: StaffMember; onClose: (
           </Field>
         </div>
         <div className="row-2">
+          <Field label={t.fields.phone} error={fe.phoneNumber} hint={t.common.optional}>
+            {(id) => <input id={id} type="tel" className="input mono" value={form.phoneNumber} onChange={(e) => set('phoneNumber', e.target.value)} />}
+          </Field>
           <Field label={t.fields.email} error={fe.email} hint={t.common.optional}>
             {(id) => <input id={id} type="email" className="input" value={form.email} onChange={(e) => set('email', e.target.value)} />}
-          </Field>
-          <Field label={t.fields.phone} error={fe.phoneNumber}>
-            {(id) => <input id={id} type="tel" className="input mono" value={form.phoneNumber} onChange={(e) => set('phoneNumber', e.target.value)} />}
           </Field>
         </div>
         <Field label={t.fields.username} error={fe.username}>

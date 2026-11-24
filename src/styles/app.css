@@ -741,12 +741,13 @@ a {
   container: table-box / inline-size;
 }
 
+/* Team keeps its labels, like the time entries' actions: only phones drop them (see the 560px rule) */
 @container table-box (max-width: 1180px) {
-  .table .btn-compact .btn-label {
+  .table:not(.team-table) .btn-compact .btn-label {
     display: none;
   }
 
-  .table .btn-compact.btn-sm {
+  .table:not(.team-table) .btn-compact.btn-sm {
     width: 30px;
     padding: 0;
   }
@@ -4518,11 +4519,16 @@ button.nav-link {
     width: 40px;
   }
 
-  .btn-icon.btn-sm,
+  .btn-icon.btn-sm {
+    width: 36px;
+  }
+
+  /* A minimum, not a width: where the label shows (tablets, Team, time entries) the button grows
+     to fit it; where it is hidden the button is icon-only with no padding and stays 36px */
   .table .btn-compact.btn-sm,
   .now-item .btn-compact.btn-sm,
   .btn-compact.btn-sm {
-    width: 36px;
+    min-width: 36px;
   }
 
   .segmented button {
