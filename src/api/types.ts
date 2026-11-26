@@ -182,6 +182,28 @@ export interface WorkerRateInput {
   effectiveFrom: string
 }
 
+/** A venue's payroll closing: no rate can start, change or be removed on or before closedThrough */
+export interface Payroll {
+  establishmentId: number
+  /** null while nothing has been closed */
+  closedThrough: string | null
+  /** Newest first */
+  history: PayrollChange[]
+}
+
+export interface PayrollChange {
+  id: number
+  action: 'CLOSED' | 'REOPENED'
+  previousClosedThrough: string | null
+  closedThrough: string | null
+  /** ISO instant */
+  changedAt: string
+  changedByUserId: number | null
+  changedByName: string
+  /** Given to reopen; null when closing */
+  reason: string | null
+}
+
 /* ---------- Time entries (clocking in and out) ---------- */
 
 export type TimeEntrySource = 'WORKER' | 'MANAGER'

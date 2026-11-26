@@ -128,6 +128,7 @@ describe('API messages', () => {
       ['Cannot delete a product that has stock movements or purchase order lines; deactivate it instead', 'PRODUCT_HAS_HISTORY'],
       ['The unit of a product with stock movements or purchase order lines cannot be changed', 'PRODUCT_UNIT_LOCKED'],
       ["Product 'Ron' is inactive; activate it first", 'PRODUCT_INACTIVE'],
+      ["Product 'Ron' was counted on 2030-05-10; a count can't be dated before it", 'PRODUCT_COUNTED_LATER'],
       ['The supplier belongs to another establishment', 'OTHER_ESTABLISHMENT'],
       ['Only an ordered purchase order can be received; this one is RECEIVED', 'PURCHASE_ORDER_WRONG_STATUS'],
       ['Nothing was received; cancel the purchase order instead', 'PURCHASE_ORDER_NOTHING_RECEIVED'],
@@ -150,6 +151,12 @@ describe('API messages', () => {
     expect(
       inventoryRefusalMessage({ message: 'Only a draft purchase order can be edited; this one is ORDERED', code: 'PURCHASE_ORDER_WRONG_STATUS' }, es),
     ).toBe('Este pedido ha cambiado mientras tanto y ahora está «Pedido». Vuelve a abrirlo para ver cómo está.')
+    expect(
+      inventoryRefusalMessage({ message: 'Reworded', code: 'PRODUCT_COUNTED_LATER', details: { date: '2030-05-10' } }, es),
+    ).toBe('Un producto se contó después, el 10/05/2030: un recuento no puede ir antes de otro posterior, porque lo desharía. Elige un día igual o posterior.')
+    expect(
+      inventoryRefusalMessage({ message: "Product 'Ron' was counted on 2030-05-10; a count can't be dated before it", code: 'PRODUCT_COUNTED_LATER' }, en),
+    ).toBe('“Ron” was counted later, on 10/05/2030: a count can’t go before a later one, as it would undo it. Pick that day or a later one.')
     const fromOrder = { message: 'Reworded', code: 'EXPENSE_FROM_PURCHASE_ORDER', details: { purchaseOrderId: '12' } }
     expect(refusalOrder(fromOrder)).toBe(12)
     expect(inventoryRefusalMessage(fromOrder, en)).toBe(

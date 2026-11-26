@@ -111,6 +111,23 @@ export function planRefusalMessage(error: Refusal, t: Messages): string | null {
   return null
 }
 
+/**
+ * The payroll's 409s, by their code: a rate on a closed day, or a close not after the day it is closed
+ * through (PAYROLL_CLOSED, with details.closedThrough), and a reopen to a day that is not earlier
+ * (PAYROLL_NOT_CLOSED). null for anything else.
+ */
+export function payrollRefusalMessage(error: Refusal, t: Messages): string | null {
+  if (error.code === 'PAYROLL_CLOSED') {
+    const day = error.details?.closedThrough ?? /\d{4}-\d{2}-\d{2}/.exec(error.message)?.[0]
+    return day ? t.rates.closedDay(day.split('-').reverse().join('/')) : null
+  }
+  if (error.code === 'PAYROLL_NOT_CLOSED') {
+    const day = /\d{4}-\d{2}-\d{2}/.exec(error.message)?.[0]
+    return day ? t.payroll.reopenDayError(day.split('-').reverse().join('/')) : t.payroll.open
+  }
+  return null
+}
+
 /** The day a refusal is about: `details.date` when the API sends it, else the date its message names */
 export function refusalDay(error: Refusal): string | null {
   const date = error.details?.date
@@ -160,6 +177,7 @@ export const INVENTORY_REFUSALS = [
   'SUPPLIER_HAS_ORDERS',
   'PRODUCT_NAME_TAKEN',
   'PRODUCT_INACTIVE',
+  'PRODUCT_COUNTED_LATER',
   'PRODUCT_UNIT_LOCKED',
   'PRODUCT_HAS_HISTORY',
   'OTHER_ESTABLISHMENT',
@@ -184,6 +202,7 @@ export function inventoryRefusal(error: Refusal): InventoryRefusal | null {
   if (/delete a supplier/i.test(message)) return 'SUPPLIER_HAS_ORDERS'
   if (/delete a product/i.test(message)) return 'PRODUCT_HAS_HISTORY'
   if (/is inactive; activate it/i.test(message)) return 'PRODUCT_INACTIVE'
+  if (/was counted on .+; a count can't be dated before it/i.test(message)) return 'PRODUCT_COUNTED_LATER'
   if (/belongs to another establishment/i.test(message)) return 'OTHER_ESTABLISHMENT'
   if (/purchase order can be .+; this one is/i.test(message)) return 'PURCHASE_ORDER_WRONG_STATUS'
   if (/nothing was received/i.test(message)) return 'PURCHASE_ORDER_NOTHING_RECEIVED'
@@ -208,6 +227,10 @@ export function inventoryRefusalMessage(error: Refusal, t: Messages): string | n
   switch (refusal) {
     case 'PRODUCT_INACTIVE':
       return e.PRODUCT_INACTIVE(/'(.+)'/.exec(error.message)?.[1] ?? null)
+    case 'PRODUCT_COUNTED_LATER': {
+      const day = refusalDay(error)
+      return e.PRODUCT_COUNTED_LATER(/'(.+?)' was counted/.exec(error.message)?.[1] ?? null, day ? day.split('-').reverse().join('/') : null)
+    }
     case 'PURCHASE_ORDER_WRONG_STATUS': {
       const status = /this one is (DRAFT|ORDERED|RECEIVED|CANCELLED)/.exec(error.message)?.[1] as keyof Messages['orderStatus'] | undefined
       return e.PURCHASE_ORDER_WRONG_STATUS(status ? t.orderStatus[status] : null)

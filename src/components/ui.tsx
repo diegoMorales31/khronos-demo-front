@@ -19,6 +19,7 @@ import {
   fieldErrorsMessage,
   inventoryRefusalMessage,
   knownApiMessage,
+  payrollRefusalMessage,
   planRefusalMessage,
   translateApiMessage,
 } from '../lib/apiMessages'
@@ -190,6 +191,7 @@ export function errorMessage(error: unknown, t: Messages): string {
       knownApiMessage(error.message, t) ??
       planRefusalMessage(error, t) ??
       cashRefusalMessage(error, t) ??
+      payrollRefusalMessage(error, t) ??
       (error.status === 409 ? inventoryRefusalMessage(error, t) : null) ??
       (error.status === 400 ? fieldErrorsMessage(error.fieldErrors, t) : null) ??
       translateApiMessage(error.message, t) ??

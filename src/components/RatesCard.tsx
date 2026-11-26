@@ -5,7 +5,7 @@ import { api } from '../api/endpoints'
 import type { WorkerRate } from '../api/types'
 import { parseRate } from '../lib/hours'
 import { useFmt, useT } from '../lib/i18n'
-import { useInvalidate, useRates } from '../lib/queries'
+import { useInvalidate, usePayroll, useRates } from '../lib/queries'
 import { Button, ConfirmDialog, Dialog, ErrorNote, Field, Loading, useToast } from './ui'
 
 /**
@@ -13,14 +13,17 @@ import { Button, ConfirmDialog, Dialog, ErrorNote, Field, Loading, useToast } fr
  * starts; a pay change is a new one. A new one from a past date changes the cost of the days
  * worked since then, so the owner confirms it first. Any rate can be edited, and removed while
  * there is another: its days fall back to the rate before it. Costs are worked out from the
- * rates on every read, so the hours and reports follow straight away. Owner only.
+ * rates on every read, so the hours and reports follow straight away. Once the venue's payroll is
+ * closed through a day, the rates in force on or before it are locked: they can't be edited or removed,
+ * and a new one has to start after that day. Owner only.
  */
-export function RatesCard({ workerId, today }: { workerId: number; today: string }) {
+export function RatesCard({ workerId, venueId, today }: { workerId: number; venueId: number | undefined; today: string }) {
   const t = useT()
   const fmt = useFmt()
   const toast = useToast()
   const invalidate = useInvalidate()
   const rates = useRates(workerId)
+  const closedThrough = usePayroll(venueId).data?.closedThrough ?? null
   const [amount, setAmount] = useState('')
   const [from, setFrom] = useState(today)
   const [removing, setRemoving] = useState<WorkerRate | null>(null)
@@ -31,7 +34,10 @@ export function RatesCard({ workerId, today }: { workerId: number; today: string
   const current = list.find((r) => r.effectiveFrom <= today) ?? null
   const hourlyRate = parseRate(amount)
   const amountError = amount.trim() && hourlyRate === null ? t.rates.amountError : undefined
+  const closedDay = closedThrough !== null && from <= closedThrough ? t.rates.closedDay(fmt.longInSentence(closedThrough)) : undefined
   const duplicate = list.some((r) => r.effectiveFrom === from) ? t.rates.duplicate : undefined
+  // A rate is locked when it starts on a closed day: editing or removing it would reprice those days
+  const locked = (r: WorkerRate) => closedThrough !== null && r.effectiveFrom <= closedThrough
   const perHour = (r: WorkerRate) => t.hours.perHour(fmt.money(r.hourlyRate))
 
   const add = useMutation({
@@ -42,7 +48,7 @@ export function RatesCard({ workerId, today }: { workerId: number; today: string
       toast(t.rates.added)
     },
   })
-  const canAdd = hourlyRate !== null && !!from && !duplicate
+  const canAdd = hourlyRate !== null && !!from && !duplicate && !closedDay
 
   return (
     <section className="card">
@@ -52,6 +58,11 @@ export function RatesCard({ workerId, today }: { workerId: number; today: string
           {current ? perHour(current) : <span className="muted">{t.rates.none}</span>}
         </span>
       </div>
+      {closedThrough && (
+        <p className="card-body muted" style={{ margin: 0, fontSize: 13 }}>
+          {t.rates.closedThrough(fmt.longInSentence(closedThrough))}
+        </p>
+      )}
       {rates.isLoading ? (
         <div className="card-body">
           <Loading rows={1} />
@@ -76,33 +87,36 @@ export function RatesCard({ workerId, today }: { workerId: number; today: string
               </span>
               {r === current && <span className="tag good">{t.rates.current}</span>}
               {r.effectiveFrom > today && <span className="tag">{t.rates.upcoming}</span>}
-              <div className="actions entry-actions">
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  icon={Pencil}
-                  className="btn-compact"
-                  aria-label={t.rates.editLabel(perHour(r), fmt.longInSentence(r.effectiveFrom))}
-                  title={t.rates.edit}
-                  onClick={() => setEditing(r)}
-                >
-                  <span className="btn-label">{t.rates.edit}</span>
-                </Button>
-                {/* The only rate is edited, never removed: every cost would turn unknown */}
-                {list.length > 1 && (
+              {locked(r) && <span className="tag">{t.rates.closed}</span>}
+              {!locked(r) && (
+                <div className="actions entry-actions">
                   <Button
                     size="sm"
                     variant="ghost"
-                    icon={Trash2}
+                    icon={Pencil}
                     className="btn-compact"
-                    aria-label={t.rates.remove(perHour(r), fmt.longInSentence(r.effectiveFrom))}
-                    title={t.rates.removeAction}
-                    onClick={() => setRemoving(r)}
+                    aria-label={t.rates.editLabel(perHour(r), fmt.longInSentence(r.effectiveFrom))}
+                    title={t.rates.edit}
+                    onClick={() => setEditing(r)}
                   >
-                    <span className="btn-label">{t.rates.removeAction}</span>
+                    <span className="btn-label">{t.rates.edit}</span>
                   </Button>
-                )}
-              </div>
+                  {/* The only rate is edited, never removed: every cost would turn unknown */}
+                  {list.length > 1 && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      icon={Trash2}
+                      className="btn-compact"
+                      aria-label={t.rates.remove(perHour(r), fmt.longInSentence(r.effectiveFrom))}
+                      title={t.rates.removeAction}
+                      onClick={() => setRemoving(r)}
+                    >
+                      <span className="btn-label">{t.rates.removeAction}</span>
+                    </Button>
+                  )}
+                </div>
+              )}
             </div>
           ))}
         </div>
@@ -132,7 +146,7 @@ export function RatesCard({ workerId, today }: { workerId: number; today: string
               />
             )}
           </Field>
-          <Field label={t.rates.effectiveFrom} error={duplicate}>
+          <Field label={t.rates.effectiveFrom} error={closedDay ?? duplicate}>
             {(id) => <input id={id} type="date" className="input mono" value={from} onChange={(e) => setFrom(e.target.value)} />}
           </Field>
           <Button type="submit" icon={Plus} disabled={!canAdd} loading={add.isPending}>

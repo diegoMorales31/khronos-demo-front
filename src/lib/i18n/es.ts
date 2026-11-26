@@ -154,6 +154,8 @@ export const es = {
     PRODUCT_NAME_TAKEN: 'Ya hay un producto con ese nombre en este local.',
     PRODUCT_INACTIVE: (name: string | null) =>
       name ? `«${name}» está inactivo: actívalo antes en Stock.` : 'Hay un producto inactivo: actívalo antes en Stock.',
+    PRODUCT_COUNTED_LATER: (name: string | null, day: string | null) =>
+      `${name ? `«${name}»` : 'Un producto'} se contó después${day ? `, el ${day}` : ''}: un recuento no puede ir antes de otro posterior, porque lo desharía. Elige un día igual o posterior.`,
     PRODUCT_UNIT_LOCKED: 'Este producto ya tiene movimientos o está en algún pedido, así que su unidad no se puede cambiar.',
     PRODUCT_HAS_HISTORY:
       'Este producto tiene movimientos o está en algún pedido, así que no se puede borrar sin perder su historial. Desactívalo en su lugar.',
@@ -608,6 +610,33 @@ export const es = {
     removeBody:
       'Los días en que se aplicaba pasan a calcularse con la tarifa anterior, o se quedan sin coste si no hay ninguna.',
     removed: 'Tarifa quitada',
+    closed: 'Nómina cerrada',
+    closedThrough: (date: string) => `La nómina está cerrada hasta el ${date}: las tarifas de esos días no se pueden cambiar.`,
+    closedDay: (date: string) => `La nómina está cerrada hasta el ${date}: elige un día posterior`,
+  },
+  payroll: {
+    title: 'Cierre de nómina',
+    open: 'Sin cerrar: cualquier tarifa se puede cambiar.',
+    closedThrough: (date: string) => `Cerrada hasta el ${date}. Las tarifas de esos días ya no cambian, así que su coste queda como se pagó.`,
+    close: 'Cerrar nómina',
+    closeTitle: 'Cerrar la nómina',
+    closeBody: 'Hazlo cuando el periodo esté pagado. Desde entonces ninguna tarifa podrá empezar, cambiar ni quitarse en esos días. Se puede reabrir dando un motivo.',
+    closeThrough: 'Cerrar hasta el día',
+    closeDayError: (date: string | null) => (date ? `Elige un día posterior al ${date} y no futuro` : 'Elige un día que no sea futuro'),
+    closed: 'Nómina cerrada',
+    reopen: 'Reabrir',
+    reopenTitle: 'Reabrir la nómina',
+    reopenBody: 'Las tarifas de los días que se reabran se podrán volver a cambiar, y con ellas el coste de esos días.',
+    reopenThrough: 'Dejar cerrada hasta el día',
+    reopenThroughHint: 'Vacío para reabrirla entera.',
+    reopenDayError: (date: string) => `Elige un día anterior al ${date}, o déjalo vacío`,
+    reason: 'Motivo',
+    reasonHint: 'Obligatorio, de 3 a 255 caracteres. Queda en el historial.',
+    reasonError: 'Escribe un motivo de 3 a 255 caracteres',
+    reopened: 'Nómina reabierta',
+    last: (action: string, by: string, when: string) => `${action} por ${by}, ${when}`,
+    actionClosed: 'Cerrada',
+    actionReopened: 'Reabierta',
   },
   entryForm: {
     addTitle: (name: string) => `Añadir jornada de ${name}`,
@@ -1253,7 +1282,9 @@ export const es = {
       date: 'Día del recuento',
       futureDate: 'No puede ser un día futuro',
       reviewTitle: 'Confirmar recuento',
-      reviewSub: 'Las diferencias se calculan con el stock del momento de guardar, y quedan como movimientos de recuento.',
+      reviewSub: 'Las diferencias se calculan con el stock al final del día del recuento, y quedan como movimientos de recuento.',
+      pastDay:
+        'Para un día pasado, la diferencia se calcula con el stock de ese día, así que puede no ser la que ves arriba. Lo anotado en los días siguientes sigue contando.',
       products: 'Productos contados',
       changed: 'Con diferencia',
       allEven: 'Todo cuadra con el stock teórico.',

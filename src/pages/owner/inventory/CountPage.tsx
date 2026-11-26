@@ -374,7 +374,7 @@ function ReviewDialog({
           </div>
         )}
         <div className="row-2">
-          <Field label={c.date} error={submitted && badDate ? c.futureDate : undefined}>
+          <Field label={c.date} hint={!badDate && date < today ? c.pastDay : undefined} error={submitted && badDate ? c.futureDate : undefined}>
             {(id) => (
               <input id={id} type="date" className="input mono" max={today} value={date} onChange={(e) => onDate(e.target.value)} />
             )}
