@@ -94,7 +94,7 @@ export default function PersonPage() {
         </Button>
       </PageHead>
 
-      <RatesCard workerId={workerId} today={on} />
+      <RatesCard workerId={workerId} venueId={venue?.id} today={on} />
 
       <PeriodPicker value={value} onChange={setValue} on={on} />
 

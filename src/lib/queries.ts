@@ -41,6 +41,7 @@ export const keys = {
     ['time-entries', 'worker', workerId, ...rangeKey(query), !!query.includeVoided] as const,
   entryHistory: (entryId: number) => ['time-entries', 'history', entryId] as const,
   rates: (workerId: number) => ['rates', workerId] as const,
+  payroll: (venueId: number | undefined) => ['payroll', venueId] as const,
   hoursReport: (venueId: number, period: Period) => ['reports', 'hours', venueId, period.from, period.to] as const,
   workerDays: (workerId: number, period: Period) => ['reports', 'days', workerId, period.from, period.to] as const,
   summary: (venueId: number, period: Period) => ['reports', 'summary', venueId, period.from, period.to] as const,
@@ -231,6 +232,15 @@ export function useEntryHistory(entryId: number) {
   return useQuery({ queryKey: keys.entryHistory(entryId), queryFn: () => api.timeEntries.history(entryId) })
 }
 
+/** Owner only. Nothing is fetched until the venue is known */
+export function usePayroll(venueId: number | undefined) {
+  return useQuery({
+    queryKey: keys.payroll(venueId),
+    queryFn: () => api.payroll.get(venueId!),
+    enabled: venueId !== undefined,
+  })
+}
+
 /** Owner only. Newest first. */
 export function useRates(workerId: number) {
   return useQuery({
@@ -397,6 +407,7 @@ export function useInvalidate() {
     timeEntries: () =>
       Promise.all([qc.invalidateQueries({ queryKey: ['time-entries'] }), qc.invalidateQueries({ queryKey: ['reports'] })]),
     rates: () => Promise.all([qc.invalidateQueries({ queryKey: ['rates'] }), qc.invalidateQueries({ queryKey: ['reports'] })]),
+    payroll: () => qc.invalidateQueries({ queryKey: ['payroll'] }),
     /** A closing changes the summary */
     cash: () =>
       Promise.all([qc.invalidateQueries({ queryKey: ['cash-closings'] }), qc.invalidateQueries({ queryKey: ['reports'] })]),

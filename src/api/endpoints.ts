@@ -49,6 +49,7 @@ import type {
   UserUpdate,
   Worker,
   WorkerDaysReport,
+  Payroll,
   WorkerRate,
   WorkerRateInput,
   WorkerWithUser,
@@ -164,6 +165,16 @@ export const api = {
       request<WorkerRate>('PUT', `/workers/${workerId}/rates/${rateId}`, input),
     /** 409 for the person's only rate: it is edited instead */
     remove: (workerId: number, rateId: number) => request<void>('DELETE', `/workers/${workerId}/rates/${rateId}`),
+  },
+  /** Owner and admin only. Closing freezes the rates of every day up to closedThrough */
+  payroll: {
+    get: (venueId: number) => request<Payroll>('GET', `/establishments/${venueId}/payroll`),
+    /** 409 PAYROLL_CLOSED for a day not after the one it is closed through, FUTURE_DATE after today */
+    close: (venueId: number, closedThrough: string) =>
+      request<Payroll>('PUT', `/establishments/${venueId}/payroll/close`, { closedThrough }),
+    /** Back to an earlier day, or null to reopen it all; 409 PAYROLL_NOT_CLOSED otherwise */
+    reopen: (venueId: number, closedThrough: string | null, reason: string) =>
+      request<Payroll>('PUT', `/establishments/${venueId}/payroll/reopen`, { closedThrough, reason }),
   },
   timeEntries: {
     /** The signed-in worker's open entry; the API answers 204 when they are not clocked in */

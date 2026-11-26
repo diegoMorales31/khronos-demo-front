@@ -1,6 +1,7 @@
 import { Clock, Download, FileText } from 'lucide-react'
 import { api } from '../../api/endpoints'
 import { HoursTable } from '../../components/HoursTable'
+import { PayrollCard } from '../../components/PayrollCard'
 import { PeriodPicker, usePeriod } from '../../components/PeriodPicker'
 import { Cost, Difference } from '../../components/TimeEntries'
 import { Button, Empty, ErrorNote, Loading, PageHead } from '../../components/ui'
@@ -18,7 +19,8 @@ export default function HoursPage() {
   const t = useT()
   const fmt = useFmt()
   const { venue } = useVenue()
-  const on = zonedToday(venueTimeZone(venue))
+  const timeZone = venueTimeZone(venue)
+  const on = zonedToday(timeZone)
   const { value, setValue, period } = usePeriod(undefined, on)
   const report = useHoursReport(venue?.id, period)
   const hoursFile = useDownload()
@@ -127,6 +129,8 @@ export default function HoursPage() {
           </p>
         </>
       )}
+
+      {venue && <PayrollCard venueId={venue.id} today={on} timeZone={timeZone} />}
     </div>
   )
 }
